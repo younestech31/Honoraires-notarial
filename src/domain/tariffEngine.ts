@@ -1,0 +1,307 @@
+import tariffSource from '../../honoraires_notaire_08-243.json';
+
+export type DocumentForm = 'brevet' | 'minute';
+export type BracketMode = 'cumulative' | 'whole_by_range';
+export type MinimumMode = 'perceived_slice' | 'full_first_bracket';
+
+type Bracket = {
+  from: number;
+  to: number | null;
+  fromInclusive?: boolean | null;
+  toInclusive?: boolean | null;
+  rateBp: number;
+  rateText_ar?: string;
+};
+
+type Calc = {
+  kind: string;
+  amount?: number;
+  byForm?: Partial<Record<DocumentForm, number>>;
+  mode?: BracketMode | null;
+  base?: string;
+  brackets?: Bracket[];
+  unitSize?: number;
+  amountPerUnit?: number;
+  partialUnit?: 'count_as_full' | null;
+  parts?: Calc[];
+  to?: string;
+  factor?: { num: number; den: number };
+};
+
+export type TariffVariant = {
+  id: string;
+  label_ar: string;
+  requiredInputs: string[];
+  appliesWhen?: { all?: { field: string; op: string; value: unknown }[] };
+  calc: Calc;
+  minimum?: { amount?: number; policy?: string } | null;
+  maximum?: { amount?: number } | null;
+  note_ar?: string | null;
+  source?: { rawText_ar?: string };
+  verification?: { status?: string; issues?: string[] };
+};
+
+export type TariffItem = {
+  key: string;
+  number: number;
+  code: string;
+  label_ar: string;
+  variants: TariffVariant[];
+};
+
+export const tariffItems = (tariffSource as unknown as { items: TariffItem[] }).items;
+export const tariffVariants = tariffItems.flatMap((item) =>
+  item.variants.map((variant) => ({
+    ...variant,
+    itemNumber: item.number,
+    itemCode: item.code,
+    itemLabel: item.label_ar,
+    displayLabel: item.variants.length > 1
+      ? \`البند \${item.number} — \${variant.label_ar}\`
+      : \`البند \${item.number} — \${item.label_ar}\`,
+  }))
+);
+
+export type EvaluationInput = {
+  actValue?: number;
+  registrationRightsValue?: number;
+  documentForm?: DocumentForm;
+  unitCount?: number;
+  durationMinutes?: number;
+  bracketMode?: BracketMode;
+  minimumMode?: MinimumMode;
+};
+
+export type CalculationLine = {
+  label: string;
+  detail: string;
+  amount?: number;
+};
+
+export type EvaluationResult = {
+  status: 'ready' | 'needs-input' | 'needs-choice' | 'not-computable';
+  amount?: number;
+  lines: CalculationLine[];
+  missingInputs?: string[];
+  choices?: Array<{ id: string; label: string; amount?: number }>;
+  warning?: string;
+  methodUsed?: BracketMode;
+};
+
+const CONDITIONS_ALREADY_SELECTED = (variant: TariffVariant) =>
+  new Set((variant.appliesWhen?.all ?? []).filter((condition) => condition.op === 'eq').map((condition) => condition.field));
+
+function roundDisplay(value: number): number {
+  return Number(value.toFixed(4));
+}
+
+function bracketContains(bracket: Bracket, value: number): boolean {
+  const lowerOk = bracket.fromInclusive === false ? value > bracket.from : value >= bracket.from;
+  const upperOk = bracket.to === null || (bracket.toInclusive === false ? value < bracket.to : value <= bracket.to);
+  return lowerOk && upperOk;
+}
+
+function calcBrackets(
+  calc: Calc,
+  base: number,
+  mode: BracketMode,
+): { amount: number; lines: CalculationLine[] } | null {
+  const brackets = calc.brackets ?? [];
+  if (brackets.length === 0 || base <= 0) return null;
+  let total = 0;
+  const lines: CalculationLine[] = [];
+
+  if (mode === 'whole_by_range') {
+    const bracket = brackets.find((entry) => bracketContains(entry, base));
+    if (!bracket) return null;
+    total = (base * bracket.rateBp) / 10_000;
+    lines.push({
+      label: bracket.rateText_ar ?? \`نسبة \${bracket.rateBp / 100}%\`,
+      detail: \`تطبيق النسبة على كامل الوعاء \${base.toLocaleString('fr-FR')} دج وفق هذا الاختيار.\`,
+      amount: roundDisplay(total),
+    });
+    return { amount: roundDisplay(total), lines };
+  }
+
+  for (const bracket of brackets) {
+    const effectiveLower = Math.max(1, bracket.from);
+    const effectiveUpper = Math.min(base, bracket.to ?? base);
+    if (effectiveUpper < effectiveLower) continue;
+    const lowerInclusive = bracket.fromInclusive === false ? effectiveLower + 1 : effectiveLower;
+    const portion = Math.max(0, effectiveUpper - lowerInclusive + 1);
+    if (portion === 0) continue;
+    const part = (portion * bracket.rateBp) / 10_000;
+    total += part;
+    lines.push({
+      label: bracket.rateText_ar ?? \`نسبة \${bracket.rateBp / 100}%\`,
+      detail: \`الجزء المحتسب \${portion.toLocaleString('fr-FR')} دج × \${bracket.rateBp / 100}%.\`,
+      amount: roundDisplay(part),
+    });
+  }
+  return { amount: roundDisplay(total), lines };
+}
+
+function evaluateVariantCore(
+  variant: TariffVariant,
+  input: EvaluationInput,
+  stack: Set<string>,
+): EvaluationResult {
+  if (stack.has(variant.id)) {
+    return { status: 'not-computable', lines: [], warning: 'اكتُشف مرجع دائري في قاعدة التعريفة.' };
+  }
+
+  const conditionFields = CONDITIONS_ALREADY_SELECTED(variant);
+  const missing: string[] = [];
+  for (const field of variant.requiredInputs) {
+    if (conditionFields.has(field) || field === 'registrationRightsValue') continue;
+    const value = input[field as keyof EvaluationInput];
+    if (value === undefined || value === null || value === '') missing.push(field);
+  }
+  if (missing.length) {
+    return { status: 'needs-input', lines: [], missingInputs: missing };
+  }
+
+  const calc = variant.calc;
+  if (calc.kind === 'fixed') {
+    const form = input.documentForm;
+    const amount = calc.amount ?? (form ? calc.byForm?.[form] : undefined);
+    if (amount === undefined) return { status: 'needs-input', lines: [], missingInputs: ['documentForm'] };
+    return {
+      status: 'ready',
+      amount,
+      lines: [{ label: 'الرسم الثابت', detail: \`المبلغ الثابت المنصوص عليه في التعريفة: \${amount.toLocaleString('fr-FR')} دج.\`, amount }],
+    };
+  }
+
+  if (calc.kind === 'per_unit') {
+    const rawBase = calc.base === 'durationMinutes' ? input.durationMinutes : input.unitCount;
+    if (rawBase === undefined || rawBase <= 0) {
+      return { status: 'needs-input', lines: [], missingInputs: [calc.base ?? 'unitCount'] };
+    }
+    const unitSize = calc.unitSize ?? 1;
+    const quotient = rawBase / unitSize;
+    if (!Number.isInteger(quotient) && calc.partialUnit === null) {
+      return { status: 'not-computable', lines: [], warning: 'التعريفة لا تحدد مبلغ الجزء من وحدة العمل؛ لا يمكن استنتاجه.' };
+    }
+    const units = calc.partialUnit === 'count_as_full' ? Math.ceil(quotient) : quotient;
+    const amount = units * (calc.amountPerUnit ?? 0);
+    const minimum = variant.minimum?.amount ?? 0;
+    const finalAmount = Math.max(amount, minimum);
+    return {
+      status: 'ready',
+      amount: roundDisplay(finalAmount),
+      lines: [
+        { label: 'وحدات العمل', detail: \`\${units} وحدة × \${(calc.amountPerUnit ?? 0).toLocaleString('fr-FR')} دج.\`, amount: roundDisplay(amount) },
+        ...(minimum > amount ? [{ label: 'الحد الأدنى', detail: \`تطبيق الحد الأدنى الصريح \${minimum.toLocaleString('fr-FR')} دج.\`, amount: minimum }] : []),
+      ],
+    };
+  }
+
+  if (calc.kind === 'brackets') {
+    const actValue = input.actValue ?? 0;
+    const registrationValue = input.registrationRightsValue ?? actValue;
+    const base = calc.base === 'baseValue' ? Math.max(actValue, registrationValue) : actValue;
+    if (base <= 0) return { status: 'needs-input', lines: [], missingInputs: ['actValue'] };
+
+    const mode = calc.mode ?? input.bracketMode;
+    if (!mode) {
+      return {
+        status: 'needs-choice',
+        lines: [],
+        choices: [
+          { id: 'cumulative', label: 'احتساب تراكمي' },
+          { id: 'whole_by_range', label: 'نسبة الشريحة على كامل القيمة' },
+        ],
+        warning: 'النص المنقول لا يحسم صراحةً طريقة تطبيق الشرائح. اختر طريقة الحساب المعتمدة لديك؛ لن تُختار تلقائياً.',
+      };
+    }
+    const calculated = calcBrackets(calc, base, mode);
+    if (!calculated) return { status: 'not-computable', lines: [], warning: 'تعذر تحديد الشريحة المناسبة لهذا المبلغ.' };
+
+    let amount = calculated.amount;
+    const lines = [...calculated.lines];
+    const minimum = variant.minimum;
+    if (minimum?.amount !== undefined && amount < minimum.amount) {
+      amount = minimum.amount;
+      lines.push({ label: 'الحد الأدنى الصريح', detail: 'تم تطبيق الحد الأدنى المحدد صراحةً لهذا البند.', amount });
+    } else if (minimum?.policy === 'proportionalMinimum') {
+      const first = calc.brackets?.[0];
+      if (first) {
+        const perceived = Math.max(0, Math.min(base, first.to ?? base) - first.from + 1);
+        const fullBracket = first.to === null ? base : first.to - first.from + 1;
+        const form = input.documentForm;
+        const multiplier = form === 'brevet' ? 0.5 : 1;
+        const perceivedMin = perceived * first.rateBp / 10_000 * multiplier;
+        const fullMin = fullBracket * first.rateBp / 10_000 * multiplier;
+        const chosen = input.minimumMode === 'perceived_slice' ? perceivedMin : input.minimumMode === 'full_first_bracket' ? fullMin : undefined;
+        if (chosen === undefined && amount < Math.max(perceivedMin, fullMin)) {
+          return {
+            status: 'needs-choice',
+            amount,
+            lines,
+            choices: [
+              { id: 'perceived_slice', label: \`الجزء الواقع في الشريحة الأولى — حد أدنى \${roundDisplay(perceivedMin).toLocaleString('fr-FR')} دج\`, amount: roundDisplay(perceivedMin) },
+              { id: 'full_first_bracket', label: \`الشريحة الأولى كاملة — حد أدنى \${roundDisplay(fullMin).toLocaleString('fr-FR')} دج\`, amount: roundDisplay(fullMin) },
+            ],
+            warning: 'صياغة الحد الأدنى النسبي تحتمل طريقتين في ملف المصدر. يجب تحديد الأساس قبل اعتماد الناتج.',
+            methodUsed: mode,
+          };
+        }
+        if (chosen !== undefined && chosen > amount) {
+          amount = chosen;
+          lines.push({ label: 'الحد الأدنى النسبي', detail: 'طُبق خيار الحد الأدنى الذي حددته.', amount: roundDisplay(chosen) });
+        }
+      }
+    }
+    const actDetail = registrationValue > actValue
+      ? \`وعاء الحساب هو قيمة التسجيل الأعلى: \${base.toLocaleString('fr-FR')} دج (المادة 2).\`
+      : \`وعاء الحساب هو قيمة العقد: \${base.toLocaleString('fr-FR')} دج.\`;
+    lines.unshift({ label: 'وعاء الأتعاب', detail: actDetail, amount: base });
+    return {
+      status: 'ready',
+      amount: roundDisplay(amount),
+      lines,
+      methodUsed: mode,
+      warning: variant.verification?.status === 'ambiguous'
+        ? 'الناتج مشروط بطريقة الحساب التي اخترتها، لأن ملف التعريفة يصنف هذه الحالة ملتبسة. تحقق من الممارسة المعتمدة قبل الاعتماد.'
+        : undefined,
+    };
+  }
+
+  if (calc.kind === 'reference') {
+    const referenced = tariffVariants.find((candidate) => candidate.id === calc.to);
+    if (!referenced) return { status: 'not-computable', lines: [], warning: 'مرجع هذا البند غير موجود في ملف التعريفة.' };
+    const nextStack = new Set(stack);
+    nextStack.add(variant.id);
+    const referencedResult = evaluateVariantCore(referenced, input, nextStack);
+    return {
+      ...referencedResult,
+      lines: [{ label: 'إحالة التعريفة', detail: \`يُحسب هذا البند بالرجوع إلى البند \${calc.to}.\` }, ...referencedResult.lines],
+    };
+  }
+
+  if (calc.kind === 'sum') {
+    return { status: 'not-computable', lines: [], warning: 'هذا بند مركّب، ويحتاج إلى مراجعة مكوناته وربط وحدات العمل قبل تفعيله.' };
+  }
+
+  return { status: 'not-computable', lines: [], warning: 'لم يتم اعتماد قاعدة حساب آلية لهذا البند بعد. لن نخمن مبلغاً.' };
+}
+
+export function evaluateTariff(variant: TariffVariant, input: EvaluationInput): EvaluationResult {
+  return evaluateVariantCore(variant, input, new Set());
+}
+
+export function requiredUiInputs(variant: TariffVariant): string[] {
+  const conditions = CONDITIONS_ALREADY_SELECTED(variant);
+  return variant.requiredInputs.filter((field) => !conditions.has(field) && field !== 'registrationRightsValue');
+}
+
+export function findTariffVariant(id: string): TariffVariant | undefined {
+  return tariffVariants.find((variant) => variant.id === id);
+}
+
+export function formatDzd(value: number): string {
+  return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4, minimumFractionDigits: 0 }).format(value);
+}
+
+export const tariffAmbiguityCount = tariffVariants.filter((variant) => variant.verification?.status === 'ambiguous').length;
