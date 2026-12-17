@@ -92,10 +92,16 @@ describe('Algerian stamp-duty calculator', () => {
     expect(result.amount).toBe(0);
   });
 
-  it('recognizes exemptions for qualifying cheques or bank transfers', () => {
-    const result = evaluateStamp({ scenario: 'cheque_or_bank_transfer' });
-    expect(result.status).toBe('not-applicable');
-    expect(result.amount).toBe(0);
+  it('requires confirmation of the mandatory reference information before exempting a cheque or bank transfer', () => {
+    const missing = evaluateStamp({ scenario: 'cheque_or_bank_transfer' });
+    const confirmed = evaluateStamp({
+      scenario: 'cheque_or_bank_transfer',
+      chequeOrTransferConditionsMet: true,
+    });
+    expect(missing.status).toBe('needs-input');
+    expect(missing.amount).toBeUndefined();
+    expect(confirmed.status).toBe('not-applicable');
+    expect(confirmed.amount).toBe(0);
   });
 
   it('recognizes the exemption for cash deposits made at a bank', () => {
