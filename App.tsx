@@ -367,7 +367,7 @@ export default function App() {
             </View>
           ))}
           {!!variant?.note_ar && <Text style={styles.sourceNote}>{variant.note_ar}</Text>}
-          <Text style={styles.detailFootnote}>الحسابات المعروضة تعتمد البيانات المنقولة إلى ملف التعريفة؛ راجع أصل النص وأي تعليمات لاحقة قبل اعتمادها مهنياً.</Text>
+          <Text style={styles.detailFootnote}>هذه التفاصيل للتعلّم ومراجعة خطوات الحساب. تأكد من صحة مدخلات العملية قبل اعتماد الإجمالي.</Text>
         </View>
       </NativeSheet>
 
