@@ -23,7 +23,7 @@ export function calculateFeeTotal(
   additionalFees: number,
 ): number | undefined {
   const vat = calculateNotaryVat(notaryFee);
-  if (vat === undefined || !validNonNegativeAmount(additionalFees)) return undefined;
+  if (!validNonNegativeAmount(notaryFee) || vat === undefined || !validNonNegativeAmount(additionalFees)) return undefined;
   const total = notaryFee + vat + additionalFees;
   if (!Number.isFinite(total) || total > Number.MAX_SAFE_INTEGER) return undefined;
   return Number(total.toFixed(4));
