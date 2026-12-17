@@ -477,6 +477,7 @@ export default function App() {
             <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>مصاريف أخرى</Text><Text style={styles.detailFinancialValue}>{asNumber(otherFee) === undefined ? 'غير مدخلة' : `${formatDzd(asNumber(otherFee)!)} دج`}</Text></View>
             <View style={[styles.detailFinancialRow, styles.detailFinancialTotal]}><Text style={styles.detailFinancialTotalLabel}>الإجمالي</Text><Text style={styles.detailFinancialTotalValue}>{calculatedSubtotal === undefined ? 'غير مكتمل' : `${formatDzd(calculatedSubtotal)} دج`}</Text></View>
           </View>
+          <Text style={styles.vatBasisNote}>تقدير TVA هنا محسوب على أتعاب الموثق فقط؛ يجب تصنيف الحقوق والمبالغ المسترجعة والمصاريف وفق طبيعتها قبل اعتماد الوعاء الضريبي النهائي.</Text>
           {!!result?.warning && <View style={styles.warningBox}><Text style={styles.warningText}>{result.warning}</Text></View>}
           {!!result?.lines.length && result.lines.map((line, index) => (
             <View key={index} style={styles.detailLine}>
@@ -723,6 +724,8 @@ const styles = StyleSheet.create({
   sourceNote: { color: C.amber, fontSize: 11, lineHeight: 19, textAlign: 'right', marginTop: 12 },
 
   detailFootnote: { color: '#8A96A2', fontSize: 10, lineHeight: 18, textAlign: 'right', marginTop: 14 },
+  vatBasisNote: { color: '#7A674B', backgroundColor: '#FBF7EF', borderRadius: 10, paddingHorizontal: 11, paddingVertical: 9, fontSize: 10, lineHeight: 17, textAlign: 'right', marginBottom: 11 },
+
   treasuryScroll: { maxHeight: '82%' },
   treasuryEditor: { gap: 10, paddingBottom: 10 },
   booleanOption: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 7 },
