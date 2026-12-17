@@ -357,7 +357,7 @@ function evaluateVariantCore(
       }
     }
     const actDetail = registrationValue > actValue
-      ? `وعاء الحساب هو قيمة التسجيل الأعلى: ${base.toLocaleString('fr-FR')} دج (المادة 2).`
+      ? `وعاء الحساب هو قيمة التسجيل الأعلى: ${base.toLocaleString('fr-FR')} دج.`
       : `وعاء الحساب هو قيمة العقد: ${base.toLocaleString('fr-FR')} دج.`;
     lines.unshift({ label: 'وعاء الأتعاب', detail: actDetail, amount: base });
     return {
