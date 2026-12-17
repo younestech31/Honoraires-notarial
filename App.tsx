@@ -4,7 +4,7 @@ import {
   SafeAreaView, StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions
 } from 'react-native';
 import {
-  BracketMode, DocumentForm, EvaluationInput, EvaluationResult, MinimumMode,
+  BracketMode, DocumentForm, EvaluationInput, EvaluationResult,
   evaluateTariff, formatDzd, requiredUiInputs, tariffVariants
 } from './src/domain/tariffEngine';
 import {
@@ -101,7 +101,6 @@ export default function App() {
   const [units, setUnits] = useState('');
   const [minutes, setMinutes] = useState('');
   const [bracketMode, setBracketMode] = useState<BracketMode | undefined>();
-  const [minimumMode, setMinimumMode] = useState<MinimumMode | undefined>();
   const [search, setSearch] = useState('');
   const [sheet, setSheet] = useState<Sheet>(null);
   const [registrationFee, setRegistrationFee] = useState('');
@@ -124,11 +123,10 @@ export default function App() {
     unitCount: asNumber(units),
     durationMinutes: asNumber(minutes),
     bracketMode,
-    minimumMode,
   };
   const result: EvaluationResult | undefined = useMemo(
     () => variant ? evaluateTariff(variant, input) : undefined,
-    [variant, amount, registrationBase, form, units, minutes, bracketMode, minimumMode]
+    [variant, amount, registrationBase, form, units, minutes, bracketMode ]
   );
 
   const ready = result?.status === 'ready' && result.amount !== undefined;
@@ -168,7 +166,6 @@ export default function App() {
   const needsMinutes = uiFields.includes('durationMinutes');
   const choices = result?.choices ?? [];
   const modeChoices = choices.filter((choice) => choice.id === 'cumulative' || choice.id === 'whole_by_range');
-  const minimumChoices = choices.filter((choice) => choice.id === 'perceived_slice' || choice.id === 'full_first_bracket');
 
   const filteredVariants = useMemo(() => {
     const q = search.trim().toLocaleLowerCase('ar');
@@ -185,7 +182,6 @@ export default function App() {
     setSheet(null);
     setSearch('');
     setBracketMode(undefined);
-    setMinimumMode(undefined);
     setAmount('');
     setRegistrationBase('');
     setShowRegistrationBase(false);
@@ -225,7 +221,6 @@ export default function App() {
 
   const chooseCalculation = (id: string) => {
     if (id === 'cumulative' || id === 'whole_by_range') setBracketMode(id);
-    if (id === 'perceived_slice' || id === 'full_first_bracket') setMinimumMode(id);
   };
 
   const treasuryEntered = manualTotal > 0;
@@ -320,7 +315,7 @@ export default function App() {
                     placeholder="اتركه فارغاً إذا كانت نفس قيمة العقد"
                   />
                 )}
-                {needsUnits && <FieldInput label="عدد وحدات العمل" value={units} onChange={setUnits} placeholder="عدد الوحدات" />}
+                {needsUnits && <FieldInput label={variant?.id === '22' ? 'عدد فترات العمل (كل فترة 3 ساعات)' : 'عدد وحدات العمل'} value={units} onChange={setUnits} placeholder={variant?.id === '22' ? 'عدد فترات الثلاث ساعات' : 'عدد الوحدات'} />}
                 {needsMinutes && <FieldInput label="مدة العمل بالدقائق" value={minutes} onChange={setMinutes} placeholder="مثال: 75" />}
 
                 {needsForm && (
@@ -344,19 +339,6 @@ export default function App() {
                       {modeChoices.map((choice) => (
                         <Pressable key={choice.id} onPress={() => chooseCalculation(choice.id)} style={[styles.choiceChip, bracketMode === choice.id && styles.choiceChipSelected]}>
                           <Text style={[styles.choiceText, bracketMode === choice.id && styles.choiceTextSelected]}>{choice.label}</Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  </View>
-                )}
-
-                {!!result && minimumChoices.length > 0 && (
-                  <View style={styles.choiceBlock}>
-                    <Text style={styles.choiceTitle}>طريقة الحد الأدنى النسبي غير محسومة:</Text>
-                    <View style={styles.choiceColumn}>
-                      {minimumChoices.map((choice) => (
-                        <Pressable key={choice.id} onPress={() => chooseCalculation(choice.id)} style={[styles.choiceChip, minimumMode === choice.id && styles.choiceChipSelected]}>
-                          <Text style={[styles.choiceText, minimumMode === choice.id && styles.choiceTextSelected]}>{choice.label}</Text>
                         </Pressable>
                       ))}
                     </View>
@@ -642,7 +624,6 @@ const styles = StyleSheet.create({
   choiceBlock: { marginTop: 1, marginBottom: 5 },
   choiceTitle: { color: C.amber, fontSize: 11, fontWeight: '700', textAlign: 'right', marginBottom: 7 },
   choiceRow: { flexDirection: 'row', gap: 6 },
-  choiceColumn: { gap: 5 },
   choiceChip: { minHeight: 44, borderWidth: 1, borderColor: '#E6DCC9', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, justifyContent: 'center', backgroundColor: '#FBF9F5' },
   choiceChipSelected: { borderColor: C.gold, backgroundColor: '#F4EEDF' },
   choiceText: { color: '#80663E', fontSize: 11, textAlign: 'center', fontWeight: '600' },
