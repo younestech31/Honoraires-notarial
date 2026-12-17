@@ -233,22 +233,8 @@ function evaluateVariantCore(
       if (first) {
         const perceived = Math.max(0, Math.min(base, first.to ?? base) - first.from + 1);
         const fullBracket = first.to === null ? base : first.to - first.from + 1;
-        const form = input.documentForm;
-        const perceivedMinuteMinimum = perceived * first.rateBp / 10_000;
-        const fullMinuteMinimum = fullBracket * first.rateBp / 10_000;
-        const minimumCouldChangeResult = amount < Math.max(perceivedMinuteMinimum, fullMinuteMinimum);
-        if (minimumCouldChangeResult && !form) {
-          return {
-            status: 'needs-input',
-            lines,
-            missingInputs: ['documentForm'],
-            warning: 'تحديد شكل العقد (الأصل أو العقد المحرر بدون نسخة) لازم فقط عندما يؤثر الحد الأدنى النسبي على النتيجة.',
-            methodUsed: mode,
-          };
-        }
-        const multiplier = form === 'brevet' ? 0.5 : 1;
-        const perceivedMin = perceivedMinuteMinimum * multiplier;
-        const fullMin = fullMinuteMinimum * multiplier;
+        const perceivedMin = perceived * first.rateBp / 10_000;
+        const fullMin = fullBracket * first.rateBp / 10_000;
         const chosen = input.minimumMode === 'perceived_slice' ? perceivedMin : input.minimumMode === 'full_first_bracket' ? fullMin : undefined;
         if (chosen === undefined && amount < Math.max(perceivedMin, fullMin) && Math.abs(perceivedMin - fullMin) > 0.000001) {
           return {
