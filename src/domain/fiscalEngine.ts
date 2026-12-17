@@ -22,7 +22,6 @@ export type FiscalInput = {
   taxableBase?: number;
   leaseDurationYears?: number;
   ijaraMuntahiaBitamlik?: boolean;
-  hasAdditionalProportionalProvision?: boolean;
 };
 
 export type FiscalResult = {
@@ -87,17 +86,8 @@ export function evaluateFiscalFees(input: FiscalInput): FiscalResult {
 
     case 'immovable_promise_execution':
       registration = percentage(input.taxableBase, 2.5, '2.5%');
-      if (input.hasAdditionalProportionalProvision === undefined) {
-        publicity = {
-          status: 'needs-choice',
-          explanation: 'حدد ما إذا كان عقد تحقيق الوعد يتضمن حكماً مستقلاً آخر خاضعاً لرسم نسبي.',
-        };
-      } else if (input.hasAdditionalProportionalProvision) {
-        publicity = manualLine('يتضمن العقد حكماً مستقلاً؛ يلزم تصفية الإشهار وفق طبيعة ذلك الحكم.');
-      } else {
-        publicity = fixedLine(2000, 'رسم ثابت عند عدم وجود حكم آخر يفتح رسماً نسبياً مستقلاً.');
-      }
-      note = 'تحقيق وعد بيع عقار: حق التسجيل 2.5%. لا يُثبت رسم الإشهار الثابت إلا بعد تأكيد عدم وجود حكم مستقل يفتح رسماً نسبياً.';
+      publicity = percentage(input.taxableBase, 1, '1%');
+      note = 'تحقيق وعد البيع: حق التسجيل 2.5% ورسم الإشهار 1% في الحالة العامة، مع مراعاة الإعفاءات والأحكام الخاصة وطبيعة الوثيقة المشهرة.';
       break;
 
     case 'immovable_promise_resiliation':
