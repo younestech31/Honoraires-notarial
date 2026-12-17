@@ -155,7 +155,7 @@ function evaluateVariantCore(
   for (const field of variant.requiredInputs) {
     if (conditionFields.has(field) || field === 'registrationRightsValue') continue;
     const value = input[field as keyof EvaluationInput];
-    if (value === undefined || value === null || value === '') missing.push(field);
+    if (value === undefined || value === null) missing.push(field);
   }
   if (missing.length) {
     return { status: 'needs-input', lines: [], missingInputs: missing };
