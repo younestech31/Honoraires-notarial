@@ -56,9 +56,13 @@ export const tariffVariants = tariffItems.flatMap((item) =>
     itemNumber: item.number,
     itemCode: item.code,
     itemLabel: item.label_ar,
-    displayLabel: item.variants.length > 1
-      ? `البند ${item.number} — ${variant.label_ar}`
-      : `البند ${item.number} — ${item.label_ar}`,
+    displayLabel: variant.id === '20'
+      ? 'البند 20 — حساب التسيير (دون تصفية مسبقة في حساب الوصاية)'
+      : variant.id === '70'
+        ? 'البند 70 — القرعة بشأن الحصص (إذا كانت العملية الوحيدة المكلف بها)'
+        : item.variants.length > 1
+          ? `البند ${item.number} — ${variant.label_ar}`
+          : `البند ${item.number} — ${item.label_ar}`,
   }))
 );
 
