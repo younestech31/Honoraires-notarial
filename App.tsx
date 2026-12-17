@@ -367,10 +367,6 @@ export default function App() {
             </View>
           ))}
           {!!variant?.note_ar && <Text style={styles.sourceNote}>{variant.note_ar}</Text>}
-          {!!variant?.source?.rawText_ar && <Text style={styles.sourceText}>{variant.source.rawText_ar}</Text>}
-          {!!variant?.verification?.issues?.length && (
-            <View style={styles.warningBox}><Text style={styles.warningText}>{variant.verification.issues.join('، ')}</Text></View>
-          )}
           <Text style={styles.detailFootnote}>الحسابات المعروضة تعتمد البيانات المنقولة إلى ملف التعريفة؛ راجع أصل النص وأي تعليمات لاحقة قبل اعتمادها مهنياً.</Text>
         </View>
       </NativeSheet>
