@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateTariff, findTariffVariant } from './tariffEngine';
+import { evaluateTariff, findTariffVariant, tariffItems, tariffVariants } from './tariffEngine';
 
 describe('notarial tariff engine', () => {
   it('calculates a verified fixed fee for a minute', () => {
