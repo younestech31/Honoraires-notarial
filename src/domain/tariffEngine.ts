@@ -75,23 +75,27 @@ const CONDITION_LABELS: Record<string, Record<string, string>> = {
   saleMethod: { agreement: 'بيع بالتراضي', auction: 'بيع بالمزاد العلني' },
 };
 
-function describeConditions(variant: TariffVariant): string {
-  const labels = (variant.appliesWhen?.all ?? []).map((condition) => {
+function describeConditions(variant: TariffVariant): string[] {
+  return (variant.appliesWhen?.all ?? []).map((condition) => {
+    if (condition.field === 'onlyCommissionedOperation' && condition.value === true) {
+      return 'القرعة هي العملية الوحيدة المسندة للموثق';
+    }
     const label = CONDITION_LABELS[condition.field]?.[String(condition.value)];
     return label ?? '';
   }).filter(Boolean);
-  return labels.length ? ` — ${labels.join('، ')}` : '';
 }
 
 export const tariffVariants = tariffItems.flatMap((item) =>
   item.variants.map((variant) => {
     const baseLabel = item.variants.length > 1 ? variant.label_ar : item.label_ar;
+    const conditions = describeConditions(variant);
+    const branchPrefix = conditions.length ? ` — ${conditions.join('، ')} —` : ' —';
     return {
       ...variant,
       itemNumber: item.number,
       itemCode: item.code,
       itemLabel: item.label_ar,
-      displayLabel: `البند ${item.number} — ${baseLabel}${describeConditions(variant)}`,
+      displayLabel: `البند ${item.number}${branchPrefix} ${baseLabel}`,
     };
   })
 );
