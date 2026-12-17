@@ -30,7 +30,7 @@ describe('2026 fiscal fee calculation scenarios', () => {
     expect(result.isComplete).toBe(false);
   });
 
-  it('calculates ordinary lease publicity on the outstanding rent value and leaves registration manual', () => {
+  it('calculates lease publicity on the assessed immovable-property base and leaves registration manual', () => {
     const result = evaluateFiscalFees({ scenario: 'immovable_lease', taxableBase: 12000000 });
     expect(result.publicity.amount).toBe(60000);
     expect(result.registration.status).toBe('manual');
