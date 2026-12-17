@@ -505,10 +505,10 @@ export default function App() {
 
           {fiscalScenario !== 'manual' && fiscalScenario !== 'immovable_promise_resiliation' && fiscalScenario !== 'mortgage_inscription' && (
             <FieldInput
-              label={fiscalScenario === 'immovable_lease' ? 'مجموع الإيجارات المتبقية لكامل المدة' : 'الوعاء الخاضع للرسوم بعد استبعاد أي حصة معفاة'}
+              label={fiscalScenario === 'immovable_lease' ? 'وعاء الإشهار المعتمد (قيمة العقار مع مراعاة وعاء التسجيل)' : 'الوعاء الخاضع للرسوم بعد استبعاد أي حصة معفاة'}
               value={fiscalBaseOverride}
               onChange={setFiscalBaseOverride}
-              placeholder={fiscalScenario === 'immovable_lease' ? 'أدخل مجموع الإيجارات' : `تلقائياً: ${formatFiscalAmount(defaultFiscalBase)} دج`}
+              placeholder={fiscalScenario === 'immovable_lease' ? 'أدخل الوعاء النهائي المعتمد للإشهار' : `تلقائياً: ${formatFiscalAmount(defaultFiscalBase)} دج`}
             />
           )}
 
