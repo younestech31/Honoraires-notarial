@@ -939,6 +939,7 @@ const styles = StyleSheet.create({
   paperOption: { flex: 1, minHeight: 53, borderRadius: 9, borderWidth: 1, borderColor: C.line, padding: 7, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: '#FBFCFD' },
   paperOptionSelected: { backgroundColor: '#EEF2F6', borderColor: C.navy2 },
   paperOptionText: { color: C.navy2, fontSize: 10, fontWeight: '800' },
+  paperOptionTextSelected: { color: C.navy, fontWeight: '900' },
   paperOptionRate: { color: C.muted, fontSize: 9 },
   feeSummaryCompact: { padding: 12, backgroundColor: '#F5F7F9', borderRadius: 11, gap: 5 },
   feeSummaryTitle: { color: C.navy, fontSize: 12, fontWeight: '900', textAlign: 'right' },
