@@ -4,6 +4,9 @@ export type StampScenario =
   | 'receipt_proportional'
   | 'receipt_fixed'
   | 'electronic_receipt'
+  | 'bank_cash_deposit'
+  | 'cheque_or_bank_transfer'
+  | 'public_accountant_receipt'
   | 'not_applicable';
 
 export type StampPaper = 'register' | 'normal' | 'half_normal';
@@ -128,6 +131,24 @@ export function evaluateStamp(input: StampInput): StampResult {
         status: 'not-applicable',
         amount: 0,
         explanation: 'إيصال دفع إلكتروني: معفى من رسم المادة 100-أولاً وفق المادة 258 خامساً.',
+      };
+    case 'bank_cash_deposit':
+      return {
+        status: 'not-applicable',
+        amount: 0,
+        explanation: 'إيصال إيداع نقدي لدى بنك أو مؤسسة مماثلة: معفى من رسم المادة 100-أولاً وفق المادة 258 رابعاً.',
+      };
+    case 'cheque_or_bank_transfer':
+      return {
+        status: 'not-applicable',
+        amount: 0,
+        explanation: 'السداد بشيك أو تحويل: يعفى من طابع المخالصة إذا أُدرجت البيانات المرجعية المطلوبة في المادة 258؛ تحقق من تاريخ الشيك ورقمه أو بيانات التحويل وتنفيذه والجهات البنكية.',
+      };
+    case 'public_accountant_receipt':
+      return {
+        status: 'not-applicable',
+        amount: 0,
+        explanation: 'المخالصة الصادرة أو المستلمة من محاسب عمومي معفاة من رسم المادة 100 وفق المادة 102، مع مراعاة الاستثناءات القانونية.',
       };
     case 'not_applicable':
       return {
