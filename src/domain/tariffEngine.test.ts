@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateTariff, findTariffVariant, tariffItems, tariffVariants } from './tariffEngine';
+import { evaluateTariff, findTariffVariant, requiredUiInputs, tariffItems, tariffVariants } from './tariffEngine';
 
 describe('notarial tariff engine', () => {
   it('calculates a verified fixed fee for a minute', () => {
@@ -7,10 +7,12 @@ describe('notarial tariff engine', () => {
     expect(result.status).toBe('ready');
     expect(result.amount).toBe(3000);
   });
-  it('does not guess a missing document form', () => {
-    const result = evaluateTariff(findTariffVariant('2A')!, {});
-    expect(result.status).toBe('needs-input');
-    expect(result.missingInputs).toContain('documentForm');
+  it('does not ask for document form when both tariff amounts are identical', () => {
+    const variant = findTariffVariant('2A')!;
+    const result = evaluateTariff(variant, {});
+    expect(result.status).toBe('ready');
+    expect(result.amount).toBe(3000);
+    expect(requiredUiInputs(variant)).not.toContain('documentForm');
   });
   it('calculates the explicit marriage minimum', () => {
     const result = evaluateTariff(findTariffVariant('24')!, { actValue: 50000, registrationRightsValue: 50000 });
