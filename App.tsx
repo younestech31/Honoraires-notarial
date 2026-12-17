@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { calculateFeeTotal, calculateNotaryVat } from './src/domain/feeTotals';
+import { evaluateStamp, formatStampAmount, StampPaper, StampScenario } from './src/domain/stampEngine';
 import {
   FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
   SafeAreaView, StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions
@@ -17,7 +18,22 @@ const C = {
   white: '#FFFFFF', ink: '#1B2D40', muted: '#7D8996', line: '#E8ECF0',
   soft: '#F7F8FA', green: '#557A68', amber: '#987542', red: '#A45E53'
 };
-type Sheet = 'picker' | 'details' | 'treasury' | 'fiscalPicker' | null;
+type Sheet = 'picker' | 'details' | 'treasury' | 'fiscalPicker' | 'stampPicker' | null;
+
+const STAMP_SCENARIOS: { id: StampScenario; label: string; hint: string }[] = [
+  { id: 'official_document', label: 'طابع حجمي على عقد رسمي أو نسخة', hint: 'بحسب نوع الورق وعدد الأوراق' },
+  { id: 'receipt_proportional', label: 'طابع نسبي على سند دفع أو إبراء', hint: 'بحسب مبلغ السند الخاضع' },
+  { id: 'receipt_fixed', label: 'طابع مخالصة ثابت', hint: 'لأنواع الإيصالات المحددة قانوناً فقط' },
+  { id: 'electronic_receipt', label: 'إيصال دفع إلكتروني', hint: 'معفى من الطابع النسبي في الحالة المنصوص عليها' },
+  { id: 'manual', label: 'إدخال يدوي', hint: 'عند الحاجة إلى تصفية خاصة' },
+  { id: 'not_applicable', label: 'لا ينطبق رسم الطابع', hint: 'تحديد صريح لعدم الاستحقاق' },
+];
+
+const PAPER_OPTIONS: { id: StampPaper; label: string; rate: string }[] = [
+  { id: 'register', label: 'ورق السجل', rate: '80 دج / ورقة' },
+  { id: 'normal', label: 'ورق عادي', rate: '60 دج / ورقة' },
+  { id: 'half_normal', label: 'نصف ورقة', rate: '30 دج / ورقة' },
+];
 
 const FISCAL_SCENARIOS: { id: FiscalScenario; label: string }[] = [
   { id: 'manual', label: 'إدخال يدوي' },
@@ -106,12 +122,20 @@ export default function App() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [registrationFee, setRegistrationFee] = useState('');
   const [publicityFee, setPublicityFee] = useState('');
+  const [registrationNotApplicable, setRegistrationNotApplicable] = useState(false);
+  const [publicityNotApplicable, setPublicityNotApplicable] = useState(false);
   const [stampFee, setStampFee] = useState('');
   const [otherFee, setOtherFee] = useState('');
   const [fiscalScenario, setFiscalScenario] = useState<FiscalScenario>('manual');
-  const [fiscalBaseOverride, setFiscalBaseOverride] = useState('');
+  const [registrationBaseOverride, setRegistrationBaseOverride] = useState('');
+  const [publicityBaseOverride, setPublicityBaseOverride] = useState('');
   const [leaseDuration, setLeaseDuration] = useState('');
   const [ijaraMuntahia, setIjaraMuntahia] = useState(false);
+  const [stampScenario, setStampScenario] = useState<StampScenario>('manual');
+  const [stampSheets, setStampSheets] = useState('');
+  const [stampPaper, setStampPaper] = useState<StampPaper>('normal');
+  const [stampReduction, setStampReduction] = useState(false);
+  const [receiptAmount, setReceiptAmount] = useState('');
   const { height } = useWindowDimensions();
   const compact = height < 690;
 
@@ -134,32 +158,59 @@ export default function App() {
   const notaryFee = ready ? result.amount! : undefined;
   const vat = calculateNotaryVat(notaryFee);
 
-  const defaultFiscalBase = Math.max(asNumber(amount) ?? 0, asNumber(registrationBase) ?? 0);
-  const fiscalBase = asNumber(fiscalBaseOverride)
-    ?? (fiscalScenario === 'immovable_lease' ? undefined : defaultFiscalBase || undefined);
+  const defaultFiscalBase = Math.max(asNumber(amount) ?? 0, asNumber(registrationBase) ?? 0) || undefined;
+  const registrationTaxBase = asNumber(registrationBaseOverride) ?? defaultFiscalBase;
+  const requestedPublicityBase = asNumber(publicityBaseOverride) ?? defaultFiscalBase;
+  const publicityBaseAdjusted = requestedPublicityBase !== undefined
+    && registrationTaxBase !== undefined
+    && requestedPublicityBase < registrationTaxBase;
+  const publicityTaxBase = requestedPublicityBase === undefined
+    ? undefined
+    : Math.max(requestedPublicityBase, registrationTaxBase ?? 0);
+
   const fiscalResult = useMemo(() => evaluateFiscalFees({
     scenario: fiscalScenario,
-    taxableBase: fiscalBase,
+    registrationBase: registrationTaxBase,
+    publicityBase: publicityTaxBase,
     leaseDurationYears: asNumber(leaseDuration),
     ijaraMuntahiaBitamlik: ijaraMuntahia,
-  }), [fiscalScenario, fiscalBase, leaseDuration, ijaraMuntahia]);
+  }), [fiscalScenario, registrationTaxBase, publicityTaxBase, leaseDuration, ijaraMuntahia]);
 
-  const registrationValue = fiscalResult.registration.amount ?? asNumber(registrationFee);
-  const publicityValue = fiscalResult.publicity.amount ?? asNumber(publicityFee);
+  const registrationValue = fiscalResult.registration.amount
+    ?? (registrationNotApplicable ? 0 : asNumber(registrationFee));
+  const publicityValue = fiscalResult.publicity.amount
+    ?? (publicityNotApplicable ? 0 : asNumber(publicityFee));
 
-  const missingFiscalInput = fiscalScenario !== 'manual' && (
-    (['needs-input', 'needs-choice'].includes(fiscalResult.registration.status) && registrationValue === undefined)
-    || (['needs-input', 'needs-choice'].includes(fiscalResult.publicity.status) && publicityValue === undefined)
-    || (fiscalResult.registration.status === 'manual' && registrationValue === undefined)
-    || (fiscalResult.publicity.status === 'manual' && publicityValue === undefined)
-  );
+  const stampResult = useMemo(() => evaluateStamp({
+    scenario: stampScenario,
+    sheetCount: asNumber(stampSheets),
+    paper: stampPaper,
+    qualifyingSingleSidedReduction: stampReduction,
+    receiptAmount: asNumber(receiptAmount),
+  }), [stampScenario, stampSheets, stampPaper, stampReduction, receiptAmount]);
+  const stampValue = stampResult.amount ?? asNumber(stampFee);
 
+  const registrationComplete = fiscalResult.registration.status === 'calculated'
+    || fiscalResult.registration.status === 'not-applicable'
+    || registrationValue !== undefined;
+  const publicityComplete = fiscalResult.publicity.status === 'calculated'
+    || fiscalResult.publicity.status === 'not-applicable'
+    || publicityValue !== undefined;
+  const stampComplete = stampResult.status === 'calculated'
+    || stampResult.status === 'not-applicable'
+    || stampValue !== undefined;
+  const missingFiscalInput = !registrationComplete || !publicityComplete;
+  const missingStampInput = !stampComplete;
+
+  const otherExpensesValue = asNumber(otherFee) ?? 0;
   const manualTotal = (registrationValue ?? 0) + (publicityValue ?? 0)
-    + (asNumber(stampFee) ?? 0) + (asNumber(otherFee) ?? 0);
-  const calculatedSubtotal = notaryFee === undefined || missingFiscalInput
+    + (stampValue ?? 0) + otherExpensesValue;
+  const partialSubtotal = notaryFee === undefined
     ? undefined
     : calculateFeeTotal(notaryFee, manualTotal);
-
+  const calculatedSubtotal = notaryFee === undefined || missingFiscalInput || missingStampInput
+    ? undefined
+    : partialSubtotal;
   const missingInputs = result?.missingInputs ?? [];
   const needsForm = uiFields.includes('documentForm') || missingInputs.includes('documentForm');
   const needsAmount = uiFields.includes('actValue');
@@ -190,13 +241,21 @@ export default function App() {
     setUnits('');
     setMinutes('');
     setFiscalScenario('manual');
-    setFiscalBaseOverride('');
+    setRegistrationBaseOverride('');
+    setPublicityBaseOverride('');
     setRegistrationFee('');
     setPublicityFee('');
+    setRegistrationNotApplicable(false);
+    setPublicityNotApplicable(false);
     setStampFee('');
     setOtherFee('');
     setLeaseDuration('');
     setIjaraMuntahia(false);
+    setStampScenario('manual');
+    setStampSheets('');
+    setStampPaper('normal');
+    setStampReduction(false);
+    setReceiptAmount('');
   };
 
   const reset = () => {
@@ -214,7 +273,8 @@ export default function App() {
     setStampFee('');
     setOtherFee('');
     setFiscalScenario('manual');
-    setFiscalBaseOverride('');
+    setRegistrationBaseOverride('');
+    setPublicityBaseOverride('');
     setLeaseDuration('');
     setIjaraMuntahia(false);
   };
@@ -223,36 +283,52 @@ export default function App() {
     if (id === 'cumulative' || id === 'whole_by_range') setBracketMode(id);
   };
 
-  const treasuryEntered = manualTotal > 0;
+  const toggleRegistrationNotApplicable = () => {
+    setRegistrationNotApplicable((value) => !value);
+    setRegistrationFee('');
+  };
+  const togglePublicityNotApplicable = () => {
+    setPublicityNotApplicable((value) => !value);
+    setPublicityFee('');
+  };
+
   const selectedFiscalScenario = FISCAL_SCENARIOS.find((option) => option.id === fiscalScenario);
-  const additionalFeesLabel = missingFiscalInput
-    ? 'يلزم استكمال الإدخال'
-    : treasuryEntered
-      ? `${formatDzd(manualTotal)} دج`
-      : fiscalScenario === 'manual'
-        ? 'لم تُضف بعد'
-        : 'لا توجد مبالغ إضافية';
+  const selectedStampScenario = STAMP_SCENARIOS.find((option) => option.id === stampScenario);
   const totalDescription = !ready
-    ? 'أكمل البيانات المطلوبة'
-    : result?.warning
-      ? 'راجع طريقة الحساب قبل الاعتماد'
-      : missingFiscalInput
-        ? 'استكمل الرسوم أو الوعاء'
-        : fiscalScenario !== 'manual'
-          ? 'يشمل الرسوم المحددة للعملية'
-          : treasuryEntered
-            ? 'يشمل الرسوم التي أدخلتها'
-            : 'لم تُضف الرسوم الإضافية بعد';
+    ? 'أكمل بيانات الأتعاب أولاً'
+    : missingFiscalInput || missingStampInput
+      ? 'مجموع جزئي — استكمل الرسوم غير المحددة'
+      : result?.warning
+        ? 'راجع طريقة الأتعاب قبل الاعتماد'
+        : 'يشمل الأتعاب والحقوق والرسوم والمصاريف المدخلة';
+
+  const registrationLabel = registrationValue === undefined ? 'غير مكتمل' : String(formatDzd(registrationValue)) + ' دج';
+  const publicityLabel = publicityValue === undefined ? 'غير مكتمل' : String(formatDzd(publicityValue)) + ' دج';
+  const stampLabel = stampValue === undefined
+    ? (stampResult.status === 'needs-input' ? 'أكمل البيانات' : stampResult.status === 'manual' ? 'إدخال يدوي' : '—')
+    : String(formatStampAmount(stampValue)) + ' دج';
+  const otherExpensesLabel = asNumber(otherFee) === undefined ? 'غير مضافة' : String(formatDzd(asNumber(otherFee)!)) + ' دج';
 
   const changeFiscalScenario = (next: FiscalScenario) => {
     setFiscalScenario(next);
-    setFiscalBaseOverride('');
+    setRegistrationBaseOverride('');
+    setPublicityBaseOverride('');
     setRegistrationFee('');
     setPublicityFee('');
+    setRegistrationNotApplicable(false);
+    setPublicityNotApplicable(false);
     setLeaseDuration('');
     setIjaraMuntahia(false);
   };
 
+  const changeStampScenario = (next: StampScenario) => {
+    setStampScenario(next);
+    setStampFee('');
+    setStampSheets('');
+    setStampPaper('normal');
+    setStampReduction(false);
+    setReceiptAmount('');
+  };
   const fiscalLineText = (status: string, amount: number | undefined, fallback: string) => {
     if (amount !== undefined) return `${formatFiscalAmount(amount)} دج`;
     if (status === 'needs-input') return 'أدخل الوعاء';
