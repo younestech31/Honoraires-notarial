@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateTariff, findTariffVariant, requiredUiInputs, tariffItems, tariffVariants } from './tariffEngine';
+import { evaluateTariff, findTariffVariant, requiredUiInputs, tariffItems, tariffVariants, tariffMinimumRuleApplication } from './tariffEngine';
 
 describe('notarial tariff engine', () => {
   it('calculates a verified fixed fee for a minute', () => {
@@ -178,6 +178,22 @@ describe('notarial tariff engine', () => {
     const result = evaluateTariff(findTariffVariant('65')!, {});
     expect(result.status).toBe('not-computable');
     expect(result.amount).toBeUndefined();
+  });
+
+  it('uses the statutory exception for the 79 special tariff entries instead of applying a generic minimum', () => {
+    expect(tariffMinimumRuleApplication).toBe('not_applied_to_annex_special_tariffs_1_to_79');
+    for (const variant of tariffVariants) {
+      expect(JSON.stringify(variant.minimum ?? {})).not.toContain('policy');
+    }
+  });
+
+  it('does not choose a tranche method when the tranche rates are identical', () => {
+    const result = evaluateTariff(findTariffVariant('49B')!, {
+      actValue: 700000,
+    });
+    expect(result.status).toBe('ready');
+    expect(result.amount).toBe(3500);
+    expect(result.methodUsed).toBe('whole_by_range');
   });
 
   it('validates all tariff entries, explicit minima, and numeric tranche rates', () => {
