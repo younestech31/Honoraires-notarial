@@ -2,7 +2,6 @@ import tariffSource from '../../honoraires_notaire_08-243.json';
 
 export type DocumentForm = 'brevet' | 'minute';
 export type BracketMode = 'cumulative' | 'whole_by_range';
-export type MinimumMode = 'perceived_slice' | 'full_first_bracket';
 
 type Bracket = {
   from: number;
@@ -36,7 +35,7 @@ export type TariffVariant = {
   requiredInputs: string[];
   appliesWhen?: { all?: { field: string; op: string; value: unknown }[] };
   calc: Calc;
-  minimum?: { amount?: number; policy?: string } | null;
+  minimum?: { amount?: number } | null;
   maximum?: { amount?: number } | null;
   note_ar?: string | null;
   source?: { rawText_ar?: string };
@@ -118,7 +117,6 @@ export type EvaluationInput = {
   unitCount?: number;
   durationMinutes?: number;
   bracketMode?: BracketMode;
-  minimumMode?: MinimumMode;
 };
 
 export type CalculationLine = {
@@ -144,6 +142,10 @@ function roundDisplay(value: number): number {
   return Number(value.toFixed(4));
 }
 
+function isValidNonNegativeDzd(value: number | undefined): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
 function bracketContains(bracket: Bracket, value: number): boolean {
   const lowerOk = bracket.fromInclusive === false ? value > bracket.from : value >= bracket.from;
   const upperOk = bracket.to === null || (bracket.toInclusive === false ? value < bracket.to : value <= bracket.to);
@@ -151,13 +153,73 @@ function bracketContains(bracket: Bracket, value: number): boolean {
 }
 
 function bracketRatePercent(bracket: Bracket): number | undefined {
-  if (typeof bracket.ratePercent === 'number' && Number.isFinite(bracket.ratePercent) && bracket.ratePercent >= 0) {
-    return bracket.ratePercent;
+  const hasPercent = typeof bracket.ratePercent === 'number';
+  const hasBasisPoints = typeof bracket.rateBp === 'number';
+  const percent = hasPercent ? bracket.ratePercent : undefined;
+  const fromBasisPoints = hasBasisPoints ? bracket.rateBp! / 100 : undefined;
+
+  if (percent !== undefined && (!Number.isFinite(percent) || percent < 0)) return undefined;
+  if (fromBasisPoints !== undefined && (!Number.isFinite(fromBasisPoints) || fromBasisPoints < 0)) return undefined;
+  if (percent !== undefined && fromBasisPoints !== undefined && Math.abs(percent - fromBasisPoints) > 0.0000001) {
+    return undefined;
   }
-  if (typeof bracket.rateBp === 'number' && Number.isFinite(bracket.rateBp) && bracket.rateBp >= 0) {
-    return bracket.rateBp / 100;
+  return percent ?? fromBasisPoints;
+}
+
+function validateBracketTable(brackets: Bracket[]): string | undefined {
+  if (!brackets.length) return 'جدول الشرائح فارغ.';
+
+  let previousUpper: number | null = null;
+  for (let index = 0; index < brackets.length; index += 1) {
+    const bracket = brackets[index];
+    if (!Number.isSafeInteger(bracket.from) || bracket.from < 1) return 'بداية إحدى الشرائح غير صالحة.';
+    if (bracket.to !== null && (!Number.isSafeInteger(bracket.to) || bracket.to < 1)) return 'نهاية إحدى الشرائح غير صالحة.';
+
+    const lower = bracket.from + (bracket.fromInclusive === false ? 1 : 0);
+    const upper = bracket.to === null ? null : bracket.to - (bracket.toInclusive === false ? 1 : 0);
+    if (upper !== null && upper < lower) return 'حدود إحدى الشرائح معكوسة أو فارغة.';
+    if (index === 0 && lower !== 1) return 'جدول الشرائح لا يبدأ من الدينار الأول.';
+    if (index > 0) {
+      if (previousUpper === null) return 'توجد شريحة بعد شريحة مفتوحة النهاية.';
+      if (lower <= previousUpper) return 'توجد شرائح متداخلة في جدول التعريفة.';
+      if (lower !== previousUpper + 1) return 'توجد فجوة بين شرائح جدول التعريفة.';
+    }
+    previousUpper = upper;
   }
   return undefined;
+}
+
+function applyExplicitLimits(
+  variant: TariffVariant,
+  amount: number,
+  lines: CalculationLine[],
+): { amount: number; lines: CalculationLine[] } | null {
+  if (!Number.isFinite(amount) || amount < 0) return null;
+  const minimum = variant.minimum?.amount;
+  const maximum = variant.maximum?.amount;
+  if (minimum !== undefined && (!Number.isFinite(minimum) || minimum < 0)) return null;
+  if (maximum !== undefined && (!Number.isFinite(maximum) || maximum < 0)) return null;
+  if (minimum !== undefined && maximum !== undefined && minimum > maximum) return null;
+
+  let finalAmount = amount;
+  const finalLines = [...lines];
+  if (minimum !== undefined && finalAmount < minimum) {
+    finalAmount = minimum;
+    finalLines.push({
+      label: 'الحد الأدنى الصريح',
+      detail: 'تم تطبيق الحد الأدنى المذكور صراحةً في نص هذا البند.',
+      amount: minimum,
+    });
+  }
+  if (maximum !== undefined && finalAmount > maximum) {
+    finalAmount = maximum;
+    finalLines.push({
+      label: 'الحد الأقصى الصريح',
+      detail: 'تم تطبيق الحد الأقصى المحدد صراحةً لهذا البند.',
+      amount: maximum,
+    });
+  }
+  return { amount: roundDisplay(finalAmount), lines: finalLines };
 }
 
 function calcBrackets(
@@ -185,11 +247,13 @@ function calcBrackets(
   }
 
   for (const bracket of brackets) {
-    const effectiveLower = Math.max(1, bracket.from);
-    const effectiveUpper = Math.min(base, bracket.to ?? base);
-    if (effectiveUpper < effectiveLower) continue;
-    const lowerInclusive = bracket.fromInclusive === false ? effectiveLower + 1 : effectiveLower;
-    const portion = Math.max(0, effectiveUpper - lowerInclusive + 1);
+    const effectiveLower = bracket.from + (bracket.fromInclusive === false ? 1 : 0);
+    const effectiveUpper = bracket.to === null
+      ? base
+      : bracket.to - (bracket.toInclusive === false ? 1 : 0);
+    const lower = Math.max(1, effectiveLower);
+    const upper = Math.min(base, effectiveUpper);
+    const portion = Math.max(0, upper - lower + 1);
     if (portion === 0) continue;
     const ratePercent = bracketRatePercent(bracket);
     if (ratePercent === undefined) return null;
@@ -201,7 +265,7 @@ function calcBrackets(
       amount: roundDisplay(part),
     });
   }
-  return { amount: roundDisplay(total), lines };
+  return Number.isFinite(total) ? { amount: roundDisplay(total), lines } : null;
 }
 
 function evaluateVariantCore(
@@ -245,17 +309,32 @@ function evaluateVariantCore(
     return { status: 'needs-input', lines: [], missingInputs: missing };
   }
 
+  for (const [field, value] of [
+    ['actValue', input.actValue],
+    ['registrationRightsValue', input.registrationRightsValue],
+    ['unitCount', input.unitCount],
+    ['durationMinutes', input.durationMinutes],
+  ] as Array<[string, number | undefined]>) {
+    if (value !== undefined && !isValidNonNegativeDzd(value)) {
+      return {
+        status: 'not-computable',
+        lines: [],
+        warning: `قيمة «${field}» يجب أن تكون مبلغاً صحيحاً موجباً أو صفراً بالدينار الجزائري.`,
+      };
+    }
+  }
+
   if (calc.kind === 'fixed') {
     const form = input.documentForm;
     const amount = calc.amount
       ?? (form ? calc.byForm?.[form] : undefined)
       ?? fixedAmountWithoutDocumentForm(calc);
     if (amount === undefined) return { status: 'needs-input', lines: [], missingInputs: ['documentForm'] };
-    return {
-      status: 'ready',
-      amount,
-      lines: [{ label: 'الرسم الثابت', detail: `المبلغ الثابت المنصوص عليه في التعريفة: ${amount.toLocaleString('fr-FR')} دج.`, amount }],
-    };
+    const limited = applyExplicitLimits(variant, amount, [
+      { label: 'الرسم الثابت', detail: `المبلغ الثابت المنصوص عليه في التعريفة: ${amount.toLocaleString('fr-FR')} دج.`, amount },
+    ]);
+    if (!limited) return { status: 'not-computable', lines: [], warning: 'بيانات الحد الأدنى أو الأقصى لهذا البند غير صالحة.' };
+    return { status: 'ready', amount: limited.amount, lines: limited.lines };
   }
 
   if (calc.kind === 'per_unit') {
@@ -264,30 +343,33 @@ function evaluateVariantCore(
       return { status: 'needs-input', lines: [], missingInputs: [calc.base ?? 'unitCount'] };
     }
     const unitSize = calc.unitSize ?? 1;
+    const amountPerUnit = calc.amountPerUnit;
+    if (!Number.isSafeInteger(unitSize) || unitSize <= 0 || typeof amountPerUnit !== 'number' || !Number.isFinite(amountPerUnit) || amountPerUnit < 0) {
+      return { status: 'not-computable', lines: [], warning: 'حجم وحدة العمل أو أجرها غير محدد بصورة رقمية صالحة.' };
+    }
     const quotient = rawBase / unitSize;
-    if (!Number.isInteger(quotient) && calc.partialUnit === null) {
-      return { status: 'not-computable', lines: [], warning: 'التعريفة لا تحدد مبلغ الجزء من وحدة العمل؛ لا يمكن استنتاجه.' };
+    if (!Number.isInteger(quotient) && calc.partialUnit !== 'count_as_full') {
+      return { status: 'not-computable', lines: [], warning: 'التعريفة لا تحدد كيفية احتساب الجزء من وحدة العمل؛ لا يمكن استنتاجه.' };
     }
     const units = calc.partialUnit === 'count_as_full' ? Math.ceil(quotient) : quotient;
-    const amount = units * (calc.amountPerUnit ?? 0);
-    const minimum = variant.minimum?.amount ?? 0;
-    const finalAmount = Math.max(amount, minimum);
-    return {
-      status: 'ready',
-      amount: roundDisplay(finalAmount),
-      lines: [
-        { label: 'وحدات العمل', detail: `${units} وحدة × ${(calc.amountPerUnit ?? 0).toLocaleString('fr-FR')} دج.`, amount: roundDisplay(amount) },
-        ...(minimum > amount ? [{ label: 'الحد الأدنى', detail: `تطبيق الحد الأدنى الصريح ${minimum.toLocaleString('fr-FR')} دج.`, amount: minimum }] : []),
-      ],
-    };
+    const amount = units * amountPerUnit;
+    const limited = applyExplicitLimits(variant, amount, [
+      { label: 'وحدات العمل', detail: `${units} وحدة × ${amountPerUnit.toLocaleString('fr-FR')} دج.`, amount: roundDisplay(amount) },
+    ]);
+    if (!limited) return { status: 'not-computable', lines: [], warning: 'بيانات الحد الأدنى أو الأقصى لهذا البند غير صالحة.' };
+    return { status: 'ready', amount: limited.amount, lines: limited.lines };
   }
 
   if (calc.kind === 'brackets') {
     const actValue = input.actValue ?? 0;
     const registrationValue = input.registrationRightsValue ?? actValue;
     const base = calc.base === 'baseValue' ? Math.max(actValue, registrationValue) : actValue;
-    if (base <= 0) return { status: 'needs-input', lines: [], missingInputs: ['actValue'] };
+    if (!Number.isSafeInteger(base) || base <= 0) return { status: 'needs-input', lines: [], missingInputs: ['actValue'] };
 
+    const bracketTableError = validateBracketTable(calc.brackets ?? []);
+    if (bracketTableError) {
+      return { status: 'not-computable', lines: [], warning: bracketTableError };
+    }
     const unsupportedRate = (calc.brackets ?? []).some((bracket) => bracketRatePercent(bracket) === undefined);
     if (unsupportedRate) {
       return {
@@ -311,58 +393,19 @@ function evaluateVariantCore(
     const calculated = calcBrackets(calc, base, mode);
     if (!calculated) return { status: 'not-computable', lines: [], warning: 'تعذر تحديد الشريحة المناسبة لهذا المبلغ.' };
 
-    let amount = calculated.amount;
-    const lines = [...calculated.lines];
-    const minimum = variant.minimum;
-    if (minimum?.amount !== undefined && amount < minimum.amount) {
-      amount = minimum.amount;
-      lines.push({ label: 'الحد الأدنى الصريح', detail: 'تم تطبيق الحد الأدنى المحدد صراحةً لهذا البند.', amount });
-    } else if (minimum?.policy === 'proportionalMinimum') {
-      const first = calc.brackets?.[0];
-      if (first) {
-        const perceived = Math.max(0, Math.min(base, first.to ?? base) - first.from + 1);
-        const fullBracket = first.to === null ? base : first.to - first.from + 1;
-        const firstRatePercent = bracketRatePercent(first);
-        if (firstRatePercent === undefined) {
-          return { status: 'not-computable', lines: [], warning: 'نسبة الشريحة الأولى غير قابلة للتحويل إلى قيمة رقمية موثوقة.' };
-        }
-        const perceivedMin = perceived * firstRatePercent / 100;
-        const fullMin = fullBracket * firstRatePercent / 100;
-        const chosen = input.minimumMode === 'perceived_slice' ? perceivedMin : input.minimumMode === 'full_first_bracket' ? fullMin : undefined;
-        const minimumValuesEqual = Math.abs(perceivedMin - fullMin) <= 0.000001;
-        if (chosen === undefined && amount < Math.max(perceivedMin, fullMin) && !minimumValuesEqual) {
-          return {
-            status: 'needs-choice',
-            amount,
-            lines,
-            choices: [
-              { id: 'perceived_slice', label: `الجزء الواقع في الشريحة الأولى — حد أدنى ${roundDisplay(perceivedMin).toLocaleString('fr-FR')} دج`, amount: roundDisplay(perceivedMin) },
-              { id: 'full_first_bracket', label: `الشريحة الأولى كاملة — حد أدنى ${roundDisplay(fullMin).toLocaleString('fr-FR')} دج`, amount: roundDisplay(fullMin) },
-            ],
-            warning: 'صياغة الحد الأدنى النسبي تحتمل طريقتين في ملف المصدر. يجب تحديد الأساس قبل اعتماد الناتج.',
-            methodUsed: mode,
-          };
-        }
-        const effectiveMinimum = chosen ?? (minimumValuesEqual ? perceivedMin : undefined);
-        if (effectiveMinimum !== undefined && effectiveMinimum > amount) {
-          amount = effectiveMinimum;
-          lines.push({
-            label: 'الحد الأدنى النسبي',
-            detail: chosen !== undefined
-              ? 'طُبق خيار الحد الأدنى الذي حددته.'
-              : 'تساوى الاحتمالان في هذه الحالة، فتم تطبيق المبلغ المشترك.',
-            amount: roundDisplay(effectiveMinimum),
-          });
-        }
-      }
+    const limited = applyExplicitLimits(variant, calculated.amount, calculated.lines);
+    if (!limited) {
+      return { status: 'not-computable', lines: [], warning: 'بيانات الحد الأدنى أو الأقصى لهذا البند غير صالحة.' };
     }
+    const amount = limited.amount;
+    const lines = limited.lines;
     const actDetail = registrationValue > actValue
       ? `وعاء الحساب هو قيمة التسجيل الأعلى: ${base.toLocaleString('fr-FR')} دج.`
       : `وعاء الحساب هو قيمة العقد: ${base.toLocaleString('fr-FR')} دج.`;
     lines.unshift({ label: 'وعاء الأتعاب', detail: actDetail, amount: base });
     return {
       status: 'ready',
-      amount: roundDisplay(amount),
+      amount,
       lines,
       methodUsed: mode,
       warning: variant.verification?.status === 'ambiguous'
