@@ -153,10 +153,8 @@ function bracketContains(bracket: Bracket, value: number): boolean {
 }
 
 function bracketRatePercent(bracket: Bracket): number | undefined {
-  const hasPercent = typeof bracket.ratePercent === 'number';
-  const hasBasisPoints = typeof bracket.rateBp === 'number';
-  const percent = hasPercent ? bracket.ratePercent : undefined;
-  const fromBasisPoints = hasBasisPoints ? bracket.rateBp! / 100 : undefined;
+  const percent = typeof bracket.ratePercent === 'number' ? bracket.ratePercent : undefined;
+  const fromBasisPoints = typeof bracket.rateBp === 'number' ? bracket.rateBp / 100 : undefined;
 
   if (percent !== undefined && (!Number.isFinite(percent) || percent < 0)) return undefined;
   if (fromBasisPoints !== undefined && (!Number.isFinite(fromBasisPoints) || fromBasisPoints < 0)) return undefined;
