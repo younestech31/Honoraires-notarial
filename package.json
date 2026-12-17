@@ -10,12 +10,15 @@
     "prebuild": "expo prebuild",
     "build:android:apk": "npx eas-cli build --platform android --profile preview",
     "build:android:aab": "npx eas-cli build --platform android --profile production",
-    "doctor": "npx expo-doctor@latest"
+    "doctor": "npx expo-doctor@latest",
+    "typecheck": "tsc --noEmit",
+    "verify": "npm run typecheck && npx expo export --platform android --output-dir dist"
   },
   "dependencies": {
     "expo": "~58.0.0",
     "react": "19.3.0",
-    "react-native": "0.88.1"
+    "react-native": "0.88.1",
+    "expo-localization": "~58.0.5"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
