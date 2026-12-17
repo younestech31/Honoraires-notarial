@@ -78,7 +78,7 @@ function describeConditions(variant: TariffVariant): string {
     const label = CONDITION_LABELS[condition.field]?.[String(condition.value)];
     return label ?? '';
   }).filter(Boolean);
-  return labels.length ? \` — \${labels.join('، ')}\` : '';
+  return labels.length ? ` — ${labels.join('، ')}` : '';
 }
 
 export const tariffVariants = tariffItems.flatMap((item) =>
@@ -89,7 +89,7 @@ export const tariffVariants = tariffItems.flatMap((item) =>
       itemNumber: item.number,
       itemCode: item.code,
       itemLabel: item.label_ar,
-      displayLabel: \`البند \${item.number} — \${baseLabel}\${describeConditions(variant)}\`,
+      displayLabel: `البند ${item.number} — ${baseLabel}${describeConditions(variant)}`,
     };
   })
 );
