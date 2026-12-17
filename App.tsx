@@ -140,6 +140,7 @@ export default function App() {
   const [stampReduction, setStampReduction] = useState(false);
   const [notarialRegisterStamp, setNotarialRegisterStamp] = useState(false);
   const [receiptAmount, setReceiptAmount] = useState('');
+  const [chequeTransferConditionsMet, setChequeTransferConditionsMet] = useState(false);
   const { height } = useWindowDimensions();
   const compact = height < 690;
 
@@ -193,7 +194,8 @@ export default function App() {
     paper: stampPaper,
     qualifyingSingleSidedReduction: stampReduction,
     receiptAmount: asNumber(receiptAmount),
-  }), [stampScenario, stampSheets, stampPaper, stampReduction, receiptAmount]);
+    chequeOrTransferConditionsMet: chequeTransferConditionsMet,
+  }), [stampScenario, stampSheets, stampPaper, stampReduction, receiptAmount, chequeTransferConditionsMet]);
   const stampValueWithoutRegister = stampResult.amount ?? asNumber(stampFee);
   const registerStampResult = calculateNotarialRegisterStamp(notarialRegisterStamp);
   const registerStampValue = registerStampResult.amount ?? 0;
@@ -268,6 +270,7 @@ export default function App() {
     setStampReduction(false);
     setNotarialRegisterStamp(false);
     setReceiptAmount('');
+    setChequeTransferConditionsMet(false);
   };
 
   const reset = () => {
@@ -705,6 +708,12 @@ export default function App() {
 
             {stampScenario === 'receipt_proportional' && (
               <FieldInput label="مبلغ السند أو المخالصة الخاضع للطابع" value={receiptAmount} onChange={setReceiptAmount} placeholder="أدخل المبلغ بالدينار" />
+            )}
+            {stampScenario === 'cheque_or_bank_transfer' && (
+              <Pressable onPress={() => setChequeTransferConditionsMet((value) => !value)} style={styles.booleanOption}>
+                <View style={[styles.booleanBox, chequeTransferConditionsMet && styles.booleanBoxSelected]}>{chequeTransferConditionsMet ? <Text style={styles.booleanTick}>✓</Text> : null}</View>
+                <Text style={styles.booleanLabel}>تحققت من إدراج تاريخ الشيك ورقمه أو بيانات التحويل وتاريخ التنفيذ والجهات البنكية على السند</Text>
+              </Pressable>
             )}
             {stampScenario === 'manual' && (
               <FieldInput label="مبلغ الطابع بعد التصفية" value={stampFee} onChange={setStampFee} placeholder="أدخل المبلغ بالدينار" />
