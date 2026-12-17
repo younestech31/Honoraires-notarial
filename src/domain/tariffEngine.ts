@@ -51,6 +51,12 @@ export type TariffItem = {
 };
 
 export const tariffItems = (tariffSource as unknown as { items: TariffItem[] }).items;
+export const tariffMinimumRuleApplication = (
+  tariffSource as unknown as {
+    calculationRules?: { proportionalMinimum?: { engineApplication?: string } };
+  }
+).calculationRules?.proportionalMinimum?.engineApplication;
+
 
 const CONDITION_LABELS: Record<string, Record<string, string>> = {
   documentForm: { brevet: 'العقد المحرر بدون نسخة', minute: 'أصل العقد' },
@@ -168,6 +174,7 @@ function validateBracketTable(brackets: Bracket[]): string | undefined {
   if (!brackets.length) return 'جدول الشرائح فارغ.';
 
   let previousUpper: number | null = null;
+  if (brackets[brackets.length - 1].to !== null) return 'آخر شريحة لا تغطي القيم الأعلى.';
   for (let index = 0; index < brackets.length; index += 1) {
     const bracket = brackets[index];
     if (!Number.isSafeInteger(bracket.from) || bracket.from < 1) return 'بداية إحدى الشرائح غير صالحة.';
@@ -192,11 +199,11 @@ function applyExplicitLimits(
   amount: number,
   lines: CalculationLine[],
 ): { amount: number; lines: CalculationLine[] } | null {
-  if (!Number.isFinite(amount) || amount < 0) return null;
+  if (!Number.isFinite(amount) || amount < 0 || amount > Number.MAX_SAFE_INTEGER) return null;
   const minimum = variant.minimum?.amount;
   const maximum = variant.maximum?.amount;
-  if (minimum !== undefined && (!Number.isFinite(minimum) || minimum < 0)) return null;
-  if (maximum !== undefined && (!Number.isFinite(maximum) || maximum < 0)) return null;
+  if (minimum !== undefined && (!Number.isFinite(minimum) || minimum < 0 || minimum > Number.MAX_SAFE_INTEGER)) return null;
+  if (maximum !== undefined && (!Number.isFinite(maximum) || maximum < 0 || maximum > Number.MAX_SAFE_INTEGER)) return null;
   if (minimum !== undefined && maximum !== undefined && minimum > maximum) return null;
 
   let finalAmount = amount;
