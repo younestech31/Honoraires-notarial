@@ -13,11 +13,20 @@
     },
     "android": {
       "package": "dz.younestech.honorairesnotarial",
-      "softwareKeyboardLayoutMode": "pan",
-      "supportsRtl": true
+      "softwareKeyboardLayoutMode": "pan"
     },
     "extra": {},
-    "plugins": [],
-    "supportsRTL": true
+    "plugins": [
+      [
+        "expo-localization",
+        {
+          "supportsRTL": true,
+          "forcesRTL": true,
+          "supportedLocales": [
+            "ar"
+          ]
+        }
+      ]
+    ]
   }
 }
