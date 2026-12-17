@@ -1,0 +1,149 @@
+export type StampScenario =
+  | 'manual'
+  | 'official_document'
+  | 'receipt_proportional'
+  | 'receipt_fixed'
+  | 'electronic_receipt'
+  | 'not_applicable';
+
+export type StampPaper = 'register' | 'normal' | 'half_normal';
+export type StampStatus = 'calculated' | 'manual' | 'needs-input' | 'not-applicable';
+
+export type StampInput = {
+  scenario: StampScenario;
+  sheetCount?: number;
+  paper?: StampPaper;
+  qualifyingSingleSidedReduction?: boolean;
+  receiptAmount?: number;
+};
+
+export type StampResult = {
+  status: StampStatus;
+  amount?: number;
+  rateLabel?: string;
+  explanation: string;
+};
+
+const SHEET_RATE: Record<StampPaper, number> = {
+  register: 80,
+  normal: 60,
+  half_normal: 30,
+};
+
+function isValidPositiveInteger(value: number | undefined): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+function isValidNonNegativeInteger(value: number | undefined): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+/**
+ * Article 58, Code du timbre, as amended by Article 43 of Finance Law 2025:
+ * register paper 80 DA, normal paper 60 DA, half normal sheet 30 DA.
+ * The half-rate is conditional on use of one side for a manuscript over one
+ * page and cancellation of the unused side by a DGI-authorised procedure.
+ * Article 60 maintains a 30 DA minimum stamp where the reduced-size rule applies.
+ */
+export function calculateVolumetricStamp(input: StampInput): StampResult {
+  if (!isValidPositiveInteger(input.sheetCount)) {
+    return {
+      status: 'needs-input',
+      explanation: 'أدخل عدد الأوراق الخاضعة للطابع، بما فيها الأوراق الأصلية والنسخ التي يشملها الرسم.',
+    };
+  }
+  if (!input.paper) {
+    return { status: 'needs-input', explanation: 'حدد نوع الورق قبل حساب الطابع الحجمي.' };
+  }
+
+  const fullRate = SHEET_RATE[input.paper];
+  const reductionEligible = input.qualifyingSingleSidedReduction === true && input.sheetCount > 1;
+  const discountedRate = Math.max(30, fullRate / 2);
+  const ratePerSheet = reductionEligible ? discountedRate : fullRate;
+  const amount = ratePerSheet * input.sheetCount;
+
+  return {
+    status: 'calculated',
+    amount,
+    rateLabel: `${ratePerSheet} دج لكل ورقة`,
+    explanation: reductionEligible
+      ? `تم احتساب ${ratePerSheet} دج عن كل ورقة بعد تطبيق التخفيض المشروط، مع احترام الحد الأدنى 30 دج للورقة.`
+      : `تم احتساب ${fullRate} دج عن كل ورقة من نوع ${input.paper === 'register' ? 'ورق السجل' : input.paper === 'normal' ? 'الورق العادي' : 'نصف صفحة'}.`,
+  };
+}
+
+/**
+ * Article 100, Code du timbre, as amended by Article 46 of Finance Law 2025.
+ * The proportional stamp applies to qualifying private-law instruments that
+ * evidence payment/release, not automatically to every notarial act or receipt.
+ */
+export function calculateProportionalReceiptStamp(receiptAmount: number | undefined): StampResult {
+  if (!isValidNonNegativeInteger(receiptAmount)) {
+    return {
+      status: 'needs-input',
+      explanation: 'أدخل مبلغ السند أو المخالصة لتحديد ما إذا كان يخضع للطابع النسبي.',
+    };
+  }
+  if (receiptAmount <= 300) {
+    return {
+      status: 'not-applicable',
+      amount: 0,
+      explanation: 'المبلغ لا يتجاوز 300 دج؛ لا ينشأ عنه الرسم النسبي وفق الشرائح الحالية.',
+    };
+  }
+
+  const tariffPerHundred = receiptAmount <= 30000 ? 1 : receiptAmount <= 100000 ? 1.5 : 2;
+  const tranches = Math.ceil(receiptAmount / 100);
+  const calculated = tranches * tariffPerHundred;
+  const amount = Math.max(5, calculated);
+
+  return {
+    status: 'calculated',
+    amount,
+    rateLabel: `${tariffPerHundred} دج لكل 100 دج أو جزء منها`,
+    explanation: `عدد الأقساط: ${tranches}؛ الرسم ${tariffPerHundred} دج عن كل 100 دج أو جزء منها، مع حد أدنى 5 دج.`,
+  };
+}
+
+/**
+ * Article 100-II: a flat 50 DA applies only to the listed pure receipts and
+ * cash-deposit receipts. This choice must be deliberate; it is not the
+ * universal stamp for every document.
+ */
+export function evaluateStamp(input: StampInput): StampResult {
+  switch (input.scenario) {
+    case 'official_document':
+      return calculateVolumetricStamp(input);
+    case 'receipt_proportional':
+      return calculateProportionalReceiptStamp(input.receiptAmount);
+    case 'receipt_fixed':
+      return {
+        status: 'calculated',
+        amount: 50,
+        rateLabel: 'مبلغ ثابت',
+        explanation: 'رسم مخالصة موحد 50 دج؛ اختر هذا النوع فقط إذا كان السند من الإيصالات المحددة في المادة 100-ثانياً.',
+      };
+    case 'electronic_receipt':
+      return {
+        status: 'not-applicable',
+        amount: 0,
+        explanation: 'إيصال دفع إلكتروني: معفى من رسم المادة 100-أولاً وفق المادة 258 خامساً.',
+      };
+    case 'not_applicable':
+      return {
+        status: 'not-applicable',
+        amount: 0,
+        explanation: 'تم تحديد أن رسم الطابع لا ينطبق على هذه الحالة.',
+      };
+    case 'manual':
+    default:
+      return {
+        status: 'manual',
+        explanation: 'أدخل مبلغ الطابع بعد تحديد طبيعته القانونية أو نوع المستند.',
+      };
+  }
+}
+
+export function formatStampAmount(value: number): string {
+  return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(value);
+}
