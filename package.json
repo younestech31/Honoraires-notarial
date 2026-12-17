@@ -8,9 +8,9 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "prebuild": "expo prebuild",
-    "build:android:apk": "eas build --platform android --profile preview",
-    "build:android:aab": "eas build --platform android --profile production",
-    "doctor": "expo-doctor"
+    "build:android:apk": "npx eas-cli build --platform android --profile preview",
+    "build:android:aab": "npx eas-cli build --platform android --profile production",
+    "doctor": "npx expo-doctor@latest"
   },
   "dependencies": {
     "expo": "~58.0.0",
@@ -19,8 +19,6 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
-    "typescript": "~6.0.3",
-    "expo-doctor": "^1.17.0",
-    "eas-cli": "^16.0.0"
+    "typescript": "~6.0.3"
   }
 }
