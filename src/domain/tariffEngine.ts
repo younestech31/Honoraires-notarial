@@ -9,7 +9,8 @@ type Bracket = {
   to: number | null;
   fromInclusive?: boolean | null;
   toInclusive?: boolean | null;
-  rateBp: number;
+  rateBp?: number | null;
+  ratePercent?: number | null;
   rateText_ar?: string;
 };
 
@@ -133,6 +134,16 @@ function bracketContains(bracket: Bracket, value: number): boolean {
   return lowerOk && upperOk;
 }
 
+function bracketRatePercent(bracket: Bracket): number | undefined {
+  if (typeof bracket.ratePercent === 'number' && Number.isFinite(bracket.ratePercent) && bracket.ratePercent >= 0) {
+    return bracket.ratePercent;
+  }
+  if (typeof bracket.rateBp === 'number' && Number.isFinite(bracket.rateBp) && bracket.rateBp >= 0) {
+    return bracket.rateBp / 100;
+  }
+  return undefined;
+}
+
 function calcBrackets(
   calc: Calc,
   base: number,
@@ -146,9 +157,11 @@ function calcBrackets(
   if (mode === 'whole_by_range') {
     const bracket = brackets.find((entry) => bracketContains(entry, base));
     if (!bracket) return null;
-    total = (base * bracket.rateBp) / 10_000;
+    const ratePercent = bracketRatePercent(bracket);
+    if (ratePercent === undefined) return null;
+    total = (base * ratePercent) / 100;
     lines.push({
-      label: bracket.rateText_ar ?? `نسبة ${bracket.rateBp / 100}%`,
+      label: bracket.rateText_ar ?? `نسبة ${ratePercent}%`,
       detail: `تطبيق النسبة على كامل الوعاء ${base.toLocaleString('fr-FR')} دج وفق هذا الاختيار.`,
       amount: roundDisplay(total),
     });
@@ -162,11 +175,13 @@ function calcBrackets(
     const lowerInclusive = bracket.fromInclusive === false ? effectiveLower + 1 : effectiveLower;
     const portion = Math.max(0, effectiveUpper - lowerInclusive + 1);
     if (portion === 0) continue;
-    const part = (portion * bracket.rateBp) / 10_000;
+    const ratePercent = bracketRatePercent(bracket);
+    if (ratePercent === undefined) return null;
+    const part = (portion * ratePercent) / 100;
     total += part;
     lines.push({
-      label: bracket.rateText_ar ?? `نسبة ${bracket.rateBp / 100}%`,
-      detail: `الجزء المحتسب ${portion.toLocaleString('fr-FR')} دج × ${bracket.rateBp / 100}%.`,
+      label: bracket.rateText_ar ?? `نسبة ${ratePercent}%`,
+      detail: `الجزء المحتسب ${portion.toLocaleString('fr-FR')} دج × ${ratePercent}%.`,
       amount: roundDisplay(part),
     });
   }
@@ -235,6 +250,14 @@ function evaluateVariantCore(
     const base = calc.base === 'baseValue' ? Math.max(actValue, registrationValue) : actValue;
     if (base <= 0) return { status: 'needs-input', lines: [], missingInputs: ['actValue'] };
 
+    const unsupportedRate = (calc.brackets ?? []).some((bracket) => bracketRatePercent(bracket) === undefined);
+    if (unsupportedRate) {
+      return {
+        status: 'not-computable',
+        lines: [],
+        warning: 'يتضمن هذا البند نسبة لم يتم تمثيلها رقمياً بدقة في ملف التعريفة؛ تم إيقاف الحساب بدلاً من تقريبها.',
+      };
+    }
     const mode = calc.mode ?? input.bracketMode;
     if (!mode) {
       return {
@@ -261,10 +284,15 @@ function evaluateVariantCore(
       if (first) {
         const perceived = Math.max(0, Math.min(base, first.to ?? base) - first.from + 1);
         const fullBracket = first.to === null ? base : first.to - first.from + 1;
-        const perceivedMin = perceived * first.rateBp / 10_000;
-        const fullMin = fullBracket * first.rateBp / 10_000;
+        const firstRatePercent = bracketRatePercent(first);
+        if (firstRatePercent === undefined) {
+          return { status: 'not-computable', lines: [], warning: 'نسبة الشريحة الأولى غير قابلة للتحويل إلى قيمة رقمية موثوقة.' };
+        }
+        const perceivedMin = perceived * firstRatePercent / 100;
+        const fullMin = fullBracket * firstRatePercent / 100;
         const chosen = input.minimumMode === 'perceived_slice' ? perceivedMin : input.minimumMode === 'full_first_bracket' ? fullMin : undefined;
-        if (chosen === undefined && amount < Math.max(perceivedMin, fullMin) && Math.abs(perceivedMin - fullMin) > 0.000001) {
+        const minimumValuesEqual = Math.abs(perceivedMin - fullMin) <= 0.000001;
+        if (chosen === undefined && amount < Math.max(perceivedMin, fullMin) && !minimumValuesEqual) {
           return {
             status: 'needs-choice',
             amount,
@@ -277,9 +305,16 @@ function evaluateVariantCore(
             methodUsed: mode,
           };
         }
-        if (chosen !== undefined && chosen > amount) {
-          amount = chosen;
-          lines.push({ label: 'الحد الأدنى النسبي', detail: 'طُبق خيار الحد الأدنى الذي حددته.', amount: roundDisplay(chosen) });
+        const effectiveMinimum = chosen ?? (minimumValuesEqual ? perceivedMin : undefined);
+        if (effectiveMinimum !== undefined && effectiveMinimum > amount) {
+          amount = effectiveMinimum;
+          lines.push({
+            label: 'الحد الأدنى النسبي',
+            detail: chosen !== undefined
+              ? 'طُبق خيار الحد الأدنى الذي حددته.'
+              : 'تساوى الاحتمالان في هذه الحالة، فتم تطبيق المبلغ المشترك.',
+            amount: roundDisplay(effectiveMinimum),
+          });
         }
       }
     }
