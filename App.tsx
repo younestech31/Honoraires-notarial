@@ -112,7 +112,6 @@ export default function App() {
   const [fiscalBaseOverride, setFiscalBaseOverride] = useState('');
   const [leaseDuration, setLeaseDuration] = useState('');
   const [ijaraMuntahia, setIjaraMuntahia] = useState(false);
-  const [hasAdditionalProportionalProvision, setHasAdditionalProportionalProvision] = useState<boolean | undefined>();
   const { height } = useWindowDimensions();
   const compact = height < 690;
 
@@ -144,8 +143,7 @@ export default function App() {
     taxableBase: fiscalBase,
     leaseDurationYears: asNumber(leaseDuration),
     ijaraMuntahiaBitamlik: ijaraMuntahia,
-    hasAdditionalProportionalProvision,
-  }), [fiscalScenario, fiscalBase, leaseDuration, ijaraMuntahia, hasAdditionalProportionalProvision]);
+  }), [fiscalScenario, fiscalBase, leaseDuration, ijaraMuntahia]);
 
   const registrationValue = fiscalResult.registration.amount ?? asNumber(registrationFee);
   const publicityValue = fiscalResult.publicity.amount ?? asNumber(publicityFee);
@@ -163,17 +161,6 @@ export default function App() {
     ? undefined
     : notaryFee + (vat ?? 0) + manualTotal;
 
-  const registrationDisplay = fiscalScenario !== 'manual' && fiscalResult.registration.status === 'needs-input'
-    ? 'أدخل الوعاء'
-    : fiscalScenario !== 'manual' && fiscalResult.registration.status === 'needs-choice'
-      ? 'يلزم اختيار'
-      : registrationValue === undefined ? 'غير مدخلة' : `${formatFiscalAmount(registrationValue)} دج`;
-
-  const publicityDisplay = fiscalScenario !== 'manual' && fiscalResult.publicity.status === 'needs-input'
-    ? 'أدخل الوعاء'
-    : fiscalScenario !== 'manual' && fiscalResult.publicity.status === 'needs-choice'
-      ? 'يلزم اختيار'
-      : publicityValue === undefined ? 'غير مدخل' : `${formatFiscalAmount(publicityValue)} دج`;
   const missingInputs = result?.missingInputs ?? [];
   const needsForm = uiFields.includes('documentForm') || missingInputs.includes('documentForm');
   const needsAmount = uiFields.includes('actValue');
@@ -213,7 +200,6 @@ export default function App() {
     setOtherFee('');
     setLeaseDuration('');
     setIjaraMuntahia(false);
-    setHasAdditionalProportionalProvision(undefined);
   };
 
   const reset = () => {
@@ -235,7 +221,6 @@ export default function App() {
     setFiscalBaseOverride('');
     setLeaseDuration('');
     setIjaraMuntahia(false);
-    setHasAdditionalProportionalProvision(undefined);
   };
 
   const chooseCalculation = (id: string) => {
@@ -263,7 +248,6 @@ export default function App() {
     setPublicityFee('');
     setLeaseDuration('');
     setIjaraMuntahia(false);
-    setHasAdditionalProportionalProvision(undefined);
   };
 
   const fiscalLineText = (status: string, amount: number | undefined, fallback: string) => {
@@ -504,20 +488,6 @@ export default function App() {
                 <Text style={styles.booleanLabel}>إيجار منتهٍ بالتمليك (Ijara Mountahia Bitamlik)</Text>
               </Pressable>
             </>
-          )}
-
-          {fiscalScenario === 'immovable_promise_execution' && (
-            <View style={styles.choiceBlock}>
-              <Text style={styles.choiceTitle}>هل يتضمن العقد حكماً مستقلاً آخر خاضعاً لرسم إشهار نسبي؟</Text>
-              <View style={styles.choiceRow}>
-                <Pressable onPress={() => setHasAdditionalProportionalProvision(false)} style={[styles.choiceChip, hasAdditionalProportionalProvision === false && styles.choiceChipSelected]}>
-                  <Text style={[styles.choiceText, hasAdditionalProportionalProvision === false && styles.choiceTextSelected]}>لا</Text>
-                </Pressable>
-                <Pressable onPress={() => setHasAdditionalProportionalProvision(true)} style={[styles.choiceChip, hasAdditionalProportionalProvision === true && styles.choiceChipSelected]}>
-                  <Text style={[styles.choiceText, hasAdditionalProportionalProvision === true && styles.choiceTextSelected]}>نعم</Text>
-                </Pressable>
-              </View>
-            </View>
           )}
 
           {fiscalScenario !== 'manual' && (
