@@ -286,11 +286,11 @@ export default function App() {
                     : <View style={styles.pendingBadge}><Text style={styles.pendingBadgeText}>يتطلب استكمالاً</Text></View>}
                 </View>
                 <View style={styles.feeRows}>
-                  <View style={styles.feeRow}><Text style={styles.feeName}>أتعاب الموثق</Text><Text style={styles.feeValue}>{notaryFee === undefined ? '—' : \`\${formatDzd(notaryFee)} دج\`}</Text></View>
-                  <View style={styles.feeRow}><Text style={styles.feeName}>الرسم على القيمة المضافة (19%)</Text><Text style={styles.feeValue}>{vat === undefined ? '—' : \`\${formatDzd(vat)} دج\`}</Text></View>
-                  <View style={styles.feeRow}><Text style={styles.feeName}>حقوق التسجيل</Text><Text style={styles.feeValue}>{registrationFee ? \`\${formatDzd(asNumber(registrationFee) ?? 0)} دج\` : 'غير مدخلة'}</Text></View>
-                  <View style={styles.feeRow}><Text style={styles.feeName}>الإشهار العقاري</Text><Text style={styles.feeValue}>{publicityFee ? \`\${formatDzd(asNumber(publicityFee) ?? 0)} دج\` : 'غير مدخل'}</Text></View>
-                  <View style={styles.feeRow}><Text style={styles.feeName}>رسوم الطابع ومصاريف أخرى</Text><Text style={styles.feeValue}>{stampFee || otherFee ? \`\${formatDzd((asNumber(stampFee) ?? 0)+(asNumber(otherFee) ?? 0))} دج\` : 'غير مدخلة'}</Text></View>
+                  <View style={styles.feeRow}><Text style={styles.feeName}>أتعاب الموثق</Text><Text style={styles.feeValue}>{notaryFee === undefined ? '—' : `${formatDzd(notaryFee)} دج`}</Text></View>
+                  <View style={styles.feeRow}><Text style={styles.feeName}>الرسم على القيمة المضافة (19%)</Text><Text style={styles.feeValue}>{vat === undefined ? '—' : `${formatDzd(vat)} دج`}</Text></View>
+                  <View style={styles.feeRow}><Text style={styles.feeName}>حقوق التسجيل</Text><Text style={styles.feeValue}>{registrationFee ? `${formatDzd(asNumber(registrationFee) ?? 0)} دج` : 'غير مدخلة'}</Text></View>
+                  <View style={styles.feeRow}><Text style={styles.feeName}>الإشهار العقاري</Text><Text style={styles.feeValue}>{publicityFee ? `${formatDzd(asNumber(publicityFee) ?? 0)} دج` : 'غير مدخل'}</Text></View>
+                  <View style={styles.feeRow}><Text style={styles.feeName}>رسوم الطابع ومصاريف أخرى</Text><Text style={styles.feeValue}>{stampFee || otherFee ? `${formatDzd((asNumber(stampFee) ?? 0)+(asNumber(otherFee) ?? 0))} دج` : 'غير مدخلة'}</Text></View>
                 </View>
               </>
             )}
