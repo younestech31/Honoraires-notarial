@@ -16,7 +16,7 @@ const C = {
   white: '#FFFFFF', ink: '#1B2D40', muted: '#7D8996', line: '#E8ECF0',
   soft: '#F7F8FA', green: '#557A68', amber: '#987542', red: '#A45E53'
 };
-type Sheet = 'picker' | 'details' | 'treasury' | null;
+type Sheet = 'picker' | 'details' | 'treasury' | 'fiscalPicker' | null;
 
 const FISCAL_SCENARIOS: { id: FiscalScenario; label: string }[] = [
   { id: 'manual', label: 'إدخال يدوي' },
@@ -229,17 +229,25 @@ export default function App() {
   };
 
   const treasuryEntered = manualTotal > 0;
+  const selectedFiscalScenario = FISCAL_SCENARIOS.find((option) => option.id === fiscalScenario);
+  const additionalFeesLabel = missingFiscalInput
+    ? 'يلزم استكمال الإدخال'
+    : treasuryEntered
+      ? `${formatDzd(manualTotal)} دج`
+      : fiscalScenario === 'manual'
+        ? 'لم تُضف بعد'
+        : 'لا توجد مبالغ إضافية';
   const totalDescription = !ready
-    ? 'أدخل المعطيات المطلوبة أولاً'
+    ? 'أكمل البيانات المطلوبة'
     : result?.warning
-      ? 'نتيجة مشروطة بطريقة الحساب المختارة'
+      ? 'راجع طريقة الحساب قبل الاعتماد'
       : missingFiscalInput
-        ? 'استكمل الوعاء أو الرسم اليدوي في التفاصيل'
+        ? 'استكمل الرسوم أو الوعاء'
         : fiscalScenario !== 'manual'
-          ? 'الرسوم محسوبة وفق نوع العملية المختار'
+          ? 'يشمل الرسوم المحددة للعملية'
           : treasuryEntered
-            ? 'يتضمن الرسوم التي أدخلتها يدوياً'
-            : 'لا يشمل بعد الرسوم اليدوية غير المدخلة';
+            ? 'يشمل الرسوم التي أدخلتها'
+            : 'لم تُضف الرسوم الإضافية بعد';
 
   const changeFiscalScenario = (next: FiscalScenario) => {
     setFiscalScenario(next);
@@ -371,11 +379,27 @@ export default function App() {
                     : <View style={styles.pendingBadge}><Text style={styles.pendingBadgeText}>يتطلب استكمالاً</Text></View>}
                 </View>
                 <View style={styles.feeRows}>
-                  <View style={styles.feeRow}><Text style={styles.feeName}>أتعاب الموثق</Text><Text style={styles.feeValue}>{notaryFee === undefined ? '—' : `${formatDzd(notaryFee)} دج`}</Text></View>
-                  <View style={styles.feeRow}><Text style={styles.feeName}>الرسم على القيمة المضافة (19%)</Text><Text style={styles.feeValue}>{vat === undefined ? '—' : `${formatDzd(vat)} دج`}</Text></View>
-                  <View style={styles.feeRow}><Text style={styles.feeName}>حقوق التسجيل</Text><Text style={styles.feeValue}>{fiscalLineText(fiscalResult.registration.status, registrationValue, 'غير مدخلة')}</Text></View>
-                  <View style={styles.feeRow}><Text style={styles.feeName}>الإشهار العقاري</Text><Text style={styles.feeValue}>{fiscalLineText(fiscalResult.publicity.status, publicityValue, 'غير مدخل')}</Text></View>
-                  <View style={styles.feeRow}><Text style={styles.feeName}>رسوم الطابع ومصاريف أخرى</Text><Text style={styles.feeValue}>{stampFee || otherFee ? `${formatDzd((asNumber(stampFee) ?? 0)+(asNumber(otherFee) ?? 0))} دج` : 'غير مدخلة'}</Text></View>
+                  <View style={styles.feeRow}>
+                    <View style={styles.feeNameBlock}>
+                      <Text style={styles.feeName}>أتعاب الموثق</Text>
+                      <Text style={styles.feeSubName}>قبل الرسم على القيمة المضافة</Text>
+                    </View>
+                    <Text style={styles.feeValue}>{notaryFee === undefined ? '—' : `${formatDzd(notaryFee)} دج`}</Text>
+                  </View>
+                  <View style={styles.feeRow}>
+                    <View style={styles.feeNameBlock}>
+                      <Text style={styles.feeName}>الرسم على القيمة المضافة</Text>
+                      <Text style={styles.feeSubName}>TVA · 19%</Text>
+                    </View>
+                    <Text style={styles.feeValue}>{vat === undefined ? '—' : `${formatDzd(vat)} دج`}</Text>
+                  </View>
+                  <Pressable onPress={() => setSheet('treasury')} style={styles.feeRow}>
+                    <View style={styles.feeNameBlock}>
+                      <Text style={styles.feeName}>حقوق التسجيل والإشهار والمصاريف</Text>
+                      <Text style={styles.feeSubName}>اضغط لتعديل الرسوم الإضافية</Text>
+                    </View>
+                    <Text style={styles.feeValue}>{additionalFeesLabel}</Text>
+                  </Pressable>
                 </View>
               </>
             )}
@@ -401,14 +425,16 @@ export default function App() {
                 <Pressable
                   onPress={() => setSheet('treasury')}
                   disabled={!variant}
+                  accessibilityRole="button"
+                  accessibilityLabel="إضافة رسوم التسجيل والإشهار والطابع والمصاريف"
                   style={[styles.treasuryButton, !variant && styles.disabledButton]}
                 >
-                  <Text style={styles.buttonIcon}>＋</Text><Text style={styles.treasuryButtonText}>إدخال رسوم الخزينة</Text>
+                  <Text style={styles.buttonIcon}>＋</Text><Text style={styles.treasuryButtonText}>الرسوم الإضافية</Text>
                 </Pressable>
-                <Pressable onPress={() => setSheet('details')} disabled={!variant} style={[styles.detailsButton, !variant && styles.disabledButton]}>
-                  <Text style={styles.detailsButtonText}>تفاصيل</Text>
+                <Pressable onPress={() => setSheet('details')} disabled={!variant} accessibilityRole="button" style={[styles.detailsButton, !variant && styles.disabledButton]}>
+                  <Text style={styles.detailsButtonText}>التفاصيل</Text>
                 </Pressable>
-                <Pressable onPress={reset} style={styles.resetButton}><Text style={styles.resetIcon}>↻</Text></Pressable>
+                <Pressable onPress={reset} accessibilityRole="button" accessibilityLabel="مسح الحاسبة" style={styles.resetButton}><Text style={styles.resetIcon}>مسح</Text></Pressable>
               </View>
             </View>
           </View>
@@ -416,8 +442,12 @@ export default function App() {
         </View>
       </KeyboardAvoidingView>
 
-      <NativeSheet visible={sheet === 'picker'} onClose={() => setSheet(null)} title="اختر العملية" subtitle="ابحث برقم البند أو باسمه">
-        <TextInput value={search} onChangeText={setSearch} placeholder="بحث في 92 حالة..." placeholderTextColor="#9AA5B0" style={styles.searchInput} />
+      <NativeSheet visible={sheet === 'picker'} onClose={() => setSheet(null)} title="اختر العملية" subtitle="اكتب اسم العملية أو رقم البند للعثور عليها">
+        <View style={styles.searchWrap}>
+          <TextInput value={search} onChangeText={setSearch} placeholder="مثال: بيع، إيجار، 76..." placeholderTextColor="#9AA5B0" style={styles.searchInput} returnKeyType="search" />
+          {!!search && <Pressable onPress={() => setSearch('')} style={styles.clearSearch}><Text style={styles.clearSearchText}>×</Text></Pressable>}
+        </View>
+        <Text style={styles.resultCount}>{filteredVariants.length} نتيجة من أصل 92 حالة</Text>
         <FlatList
           data={filteredVariants}
           keyExtractor={(item) => item.id}
@@ -425,22 +455,32 @@ export default function App() {
           style={styles.variantList}
           initialNumToRender={18}
           renderItem={({ item }) => (
-            <Pressable onPress={() => pickVariant(item.id)} style={[styles.variantOption, selectedId === item.id && styles.variantOptionSelected]}>
+            <Pressable onPress={() => pickVariant(item.id)} accessibilityRole="button" style={[styles.variantOption, selectedId === item.id && styles.variantOptionSelected]}>
+              <View style={styles.variantNumberTag}><Text style={styles.variantNumberText}>البند {item.itemNumber}</Text></View>
               <View style={styles.variantCopy}>
-                <Text style={styles.variantLabel}>{item.displayLabel}</Text>
-                <Text style={styles.variantMeta}>#{item.id} · {item.verification?.status === 'ambiguous' ? 'طريقة الحساب تحتاج اختياراً' : 'قواعد مثبتة في ملف التعريفة'}</Text>
+                <Text numberOfLines={2} style={styles.variantLabel}>{item.itemLabel}</Text>
+                <Text numberOfLines={2} style={styles.variantMeta}>{item.label_ar !== item.itemLabel ? item.label_ar : item.itemCode} · {item.verification?.status === 'ambiguous' ? 'تحتاج طريقة حساب' : 'تعريفة محددة'} · {item.id}</Text>
               </View>
               {selectedId === item.id && <Text style={styles.selectedTick}>✓</Text>}
             </Pressable>
           )}
-          ListEmptyComponent={<Text style={styles.noResults}>لا توجد نتائج مطابقة.</Text>}
+          ListEmptyComponent={<Text style={styles.noResults}>لا توجد نتائج مطابقة. جرّب رقماً أو كلمة أقصر.</Text>}
         />
-        <Text style={styles.modalFootnote}>الاختيار يحدد البند والحالة الفرعية معاً.</Text>
       </NativeSheet>
 
-      <NativeSheet visible={sheet === 'details'} onClose={() => setSheet(null)} title="تفاصيل الحساب" subtitle="النسب وطريقة الوصول إلى النتيجة">
+      <NativeSheet visible={sheet === 'details'} onClose={() => setSheet(null)} title="تفاصيل الحساب" subtitle="ملخص المبالغ ثم طريقة احتساب الأتعاب">
         <ScrollView style={styles.detailsScroll} contentContainerStyle={styles.detailsContent} showsVerticalScrollIndicator={false}>
           {!!variant && <Text style={styles.detailOperation}>{variant.displayLabel}</Text>}
+          <View style={styles.detailFinancialCard}>
+            <Text style={styles.detailFinancialTitle}>الملخص المالي</Text>
+            <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>أتعاب الموثق</Text><Text style={styles.detailFinancialValue}>{notaryFee === undefined ? '—' : `${formatDzd(notaryFee)} دج`}</Text></View>
+            <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>TVA · 19%</Text><Text style={styles.detailFinancialValue}>{vat === undefined ? '—' : `${formatDzd(vat)} دج`}</Text></View>
+            <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>حقوق التسجيل</Text><Text style={styles.detailFinancialValue}>{fiscalLineText(fiscalResult.registration.status, registrationValue, 'غير مدخلة')}</Text></View>
+            <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>الإشهار العقاري</Text><Text style={styles.detailFinancialValue}>{fiscalLineText(fiscalResult.publicity.status, publicityValue, 'غير مدخل')}</Text></View>
+            <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>رسوم الطابع</Text><Text style={styles.detailFinancialValue}>{asNumber(stampFee) === undefined ? 'غير مدخلة' : `${formatDzd(asNumber(stampFee)!)} دج`}</Text></View>
+            <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>مصاريف أخرى</Text><Text style={styles.detailFinancialValue}>{asNumber(otherFee) === undefined ? 'غير مدخلة' : `${formatDzd(asNumber(otherFee)!)} دج`}</Text></View>
+            <View style={[styles.detailFinancialRow, styles.detailFinancialTotal]}><Text style={styles.detailFinancialTotalLabel}>الإجمالي</Text><Text style={styles.detailFinancialTotalValue}>{calculatedSubtotal === undefined ? 'غير مكتمل' : `${formatDzd(calculatedSubtotal)} دج`}</Text></View>
+          </View>
           {!!result?.warning && <View style={styles.warningBox}><Text style={styles.warningText}>{result.warning}</Text></View>}
           {!!result?.lines.length && result.lines.map((line, index) => (
             <View key={index} style={styles.detailLine}>
@@ -456,20 +496,16 @@ export default function App() {
         </ScrollView>
       </NativeSheet>
 
-      <NativeSheet visible={sheet === 'treasury'} onClose={() => setSheet(null)} title="الرسوم الجبائية والمصاريف" subtitle="اختر نوع المعاملة لتفعيل القواعد التي تم التحقق منها">
+      <NativeSheet visible={sheet === 'treasury'} onClose={() => setSheet(null)} title="الرسوم الإضافية" subtitle="أدخل حقوق الخزينة والطابع والمصاريف">
         <ScrollView style={styles.treasuryScroll} contentContainerStyle={styles.treasuryEditor} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <Text style={styles.fieldLabel}>نوع المعاملة الجبائية</Text>
-          <View style={styles.fiscalScenarioGrid}>
-            {FISCAL_SCENARIOS.map((option) => (
-              <Pressable
-                key={option.id}
-                onPress={() => changeFiscalScenario(option.id)}
-                style={[styles.fiscalScenarioChip, fiscalScenario === option.id && styles.fiscalScenarioChipSelected]}
-              >
-                <Text style={[styles.fiscalScenarioText, fiscalScenario === option.id && styles.fiscalScenarioTextSelected]}>{option.label}</Text>
-              </Pressable>
-            ))}
-          </View>
+          <Text style={styles.fieldLabel}>نوع المعاملة</Text>
+          <Pressable onPress={() => setSheet('fiscalPicker')} accessibilityRole="button" style={styles.scenarioSelect}>
+            <View style={styles.scenarioSelectCopy}>
+              <Text style={styles.scenarioSelectValue}>{selectedFiscalScenario?.label ?? 'إدخال يدوي'}</Text>
+              <Text style={styles.scenarioSelectHint}>اضغط لاختيار نوع آخر</Text>
+            </View>
+            <Text style={styles.scenarioSelectArrow}>تغيير  ›</Text>
+          </Pressable>
 
           {fiscalScenario !== 'manual' && fiscalScenario !== 'immovable_promise_resiliation' && fiscalScenario !== 'mortgage_inscription' && (
             <FieldInput
@@ -525,6 +561,24 @@ export default function App() {
           <View style={styles.warningBox}><Text style={styles.warningText}>رسوم الطابع والمصاريف الإضافية تبقى يدوية إلى حين تدقيق تعريفتها حسب نوع الوثيقة. تأكد من اختيار السيناريو والوعاء الصحيحين، واحتسب الإعفاءات قبل إدخال الوعاء الخاضع.</Text></View>
           <Pressable onPress={() => setSheet(null)} style={styles.doneButton}><Text style={styles.doneButtonText}>حفظ والعودة إلى الحاسبة</Text></Pressable>
         </ScrollView>
+      </NativeSheet>
+
+      <NativeSheet visible={sheet === 'fiscalPicker'} onClose={() => setSheet('treasury')} title="نوع المعاملة" subtitle="اختر المعاملة المطابقة للوثيقة">
+        <FlatList
+          data={FISCAL_SCENARIOS}
+          keyExtractor={(item) => item.id}
+          style={styles.fiscalScenarioList}
+          renderItem={({ item }) => (
+            <Pressable
+              onPress={() => { changeFiscalScenario(item.id); setSheet('treasury'); }}
+              accessibilityRole="button"
+              style={[styles.fiscalScenarioOption, fiscalScenario === item.id && styles.fiscalScenarioOptionSelected]}
+            >
+              <View style={styles.scenarioRadio}>{fiscalScenario === item.id ? <View style={styles.scenarioRadioDot} /> : null}</View>
+              <Text style={styles.fiscalScenarioOptionText}>{item.label}</Text>
+            </Pressable>
+          )}
+        />
       </NativeSheet>
     </SafeAreaView>
   );
