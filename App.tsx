@@ -32,8 +32,8 @@ const FEES = [
 ];
 
 function formatAmount(raw: string) {
-  const digits = raw.replace(/\\D/g, '');
-  return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g, ' ');
+  const digits = raw.replace(/\D/g, '');
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 }
 
 function NativeModal({
@@ -117,7 +117,7 @@ export default function App() {
               <TextInput
                 accessibilityLabel="قيمة العملية بالدينار الجزائري"
                 value={formattedAmount}
-                onChangeText={value => setAmount(value.replace(/\\D/g, ''))}
+                onChangeText={value => setAmount(value.replace(/\D/g, ''))}
                 placeholder="أدخل المبلغ"
                 placeholderTextColor="#AAB3BD"
                 keyboardType="number-pad"
