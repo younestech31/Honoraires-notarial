@@ -50,20 +50,48 @@ export type TariffItem = {
 };
 
 export const tariffItems = (tariffSource as unknown as { items: TariffItem[] }).items;
+
+const CONDITION_LABELS: Record<string, Record<string, string>> = {
+  documentForm: { brevet: 'العقد المحرر بدون نسخة', minute: 'أصل العقد' },
+  employmentScenario: { placement_taxed: 'بعد توظيف المال في الدراسة', otherwise: 'في الحالة الأخرى' },
+  leaseMethod: { agreement_fixed_term: 'إيجار بالتراضي لمدة معينة', auction: 'إيجار بالمزاد العلني' },
+  leaseAssignmentMethod: { agreement_fixed_term: 'تنازل عن إيجار بالتراضي لمدة معينة', auction: 'تنازل عن إيجار بالمزاد العلني' },
+  licitationMethod: { agreement: 'بيع مشترك بالتراضي', voluntary_auction: 'بيع مشترك بالمزاد الإرادي' },
+  subdivisionMethod: { lottery_or_amicable: 'تجزئة بالقرعة أو بالتراضي', without_lottery: 'تجزئة دون قرعة' },
+  mortgageReleaseMode: { debt_reduced: 'تخفيض الدين', secured_property_reduced: 'تخفيض العقار المرهون' },
+  boundaryActType: { cession: 'تنازل', convention: 'اتفاق' },
+  priorTutelleSettlement: { false: 'دون تصفية مسبقة في حساب الوصاية', true: 'مع وجود تصفية مسبقة في حساب الوصاية' },
+  companyActType: {
+    constitution_capital_increase_merger: 'تأسيس أو زيادة رأس مال أو ضم شركة',
+    extension_transformation: 'تمديد أو تغيير شركة',
+    asset_transfer: 'تحويل أصول شركة',
+    dissolution_or_unlisted: 'حل الشركة أو عقد غير مذكور',
+  },
+  testamentStage: { drafting: 'تحرير الوصية', execution: 'تنفيذ الوصية' },
+  onlyCommissionedOperation: { true: 'إذا كانت العملية الوحيدة المكلف بها الموثق', false: 'إذا لم تكن العملية الوحيدة المكلف بها الموثق' },
+  resiliationType: { sale: 'فسخ بيع', lease: 'فسخ إيجار' },
+  saleMethod: { agreement: 'بيع بالتراضي', auction: 'بيع بالمزاد العلني' },
+};
+
+function describeConditions(variant: TariffVariant): string {
+  const labels = (variant.appliesWhen?.all ?? []).map((condition) => {
+    const label = CONDITION_LABELS[condition.field]?.[String(condition.value)];
+    return label ?? '';
+  }).filter(Boolean);
+  return labels.length ? \` — \${labels.join('، ')}\` : '';
+}
+
 export const tariffVariants = tariffItems.flatMap((item) =>
-  item.variants.map((variant) => ({
-    ...variant,
-    itemNumber: item.number,
-    itemCode: item.code,
-    itemLabel: item.label_ar,
-    displayLabel: variant.id === '20'
-      ? 'البند 20 — حساب التسيير (دون تصفية مسبقة في حساب الوصاية)'
-      : variant.id === '70'
-        ? 'البند 70 — القرعة بشأن الحصص (إذا كانت العملية الوحيدة المكلف بها)'
-        : item.variants.length > 1
-          ? `البند ${item.number} — ${variant.label_ar}`
-          : `البند ${item.number} — ${item.label_ar}`,
-  }))
+  item.variants.map((variant) => {
+    const baseLabel = item.variants.length > 1 ? variant.label_ar : item.label_ar;
+    return {
+      ...variant,
+      itemNumber: item.number,
+      itemCode: item.code,
+      itemLabel: item.label_ar,
+      displayLabel: \`البند \${item.number} — \${baseLabel}\${describeConditions(variant)}\`,
+    };
+  })
 );
 
 export type EvaluationInput = {
