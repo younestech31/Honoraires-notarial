@@ -32,7 +32,7 @@ export type FiscalResult = {
 };
 
 function validBase(value: number | undefined): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 function percentage(base: number | undefined, rate: number, label: string): FiscalLine {
@@ -98,12 +98,21 @@ export function evaluateFiscalFees(input: FiscalInput): FiscalResult {
 
     case 'immovable_lease':
       registration = manualLine('حق تسجيل عقد الإيجار يتطلب تصفية مستقلة وفق نوع الإيجار ومدته.');
-      if (input.ijaraMuntahiaBitamlik && (input.leaseDurationYears ?? 0) >= 12) {
-        publicity = fixedLine(2000, 'مبلغ ثابت للإيجارات التي تبلغ مدتها 12 سنة أو أكثر في صيغة الإيجار المنتهي بالتمليك.');
+      if (input.ijaraMuntahiaBitamlik) {
+        if (!Number.isSafeInteger(input.leaseDurationYears) || (input.leaseDurationYears ?? 0) <= 0) {
+          publicity = {
+            status: 'needs-input',
+            explanation: 'أدخل مدة الإيجار بالسنوات لتحديد ما إذا كانت قاعدة الإيجار المنتهي بالتمليك طويلة المدة تنطبق.',
+          };
+        } else if (input.leaseDurationYears! >= 12) {
+          publicity = fixedLine(2000, 'مبلغ ثابت للإيجار المنتهي بالتمليك إذا بلغت مدته 12 سنة أو أكثر.');
+        } else {
+          publicity = percentage(input.taxableBase, 0.5, '0.50%');
+        }
       } else {
         publicity = percentage(input.taxableBase, 0.5, '0.50%');
       }
-      note = 'بالنسبة للإيجار العادي، يجب أن يمثل الوعاء مجموع الإيجارات المتبقية لكامل المدة، لا قيمة العقار. لا تُطبق قاعدة 2.000 دج إلا على الإيجار المنتهي بالتمليك لمدة 12 سنة أو أكثر.';
+      note = 'بالنسبة للإيجار العادي، يجب أن يمثل الوعاء مجموع الإيجارات المتبقية لكامل المدة، لا قيمة العقار. عند اختيار الإيجار المنتهي بالتمليك يجب إدخال المدة: إذا بلغت 12 سنة أو أكثر تطبق القاعدة الثابتة، وإلا تُحسب النسبة العامة.';
       break;
 
     case 'immovable_partition':
@@ -119,10 +128,9 @@ export function evaluateFiscalFees(input: FiscalInput): FiscalResult {
       break;
   }
 
-  const isComplete = registration.status !== 'needs-input'
-    && registration.status !== 'needs-choice'
-    && publicity.status !== 'needs-input'
-    && publicity.status !== 'needs-choice';
+  const isComplete = [registration, publicity].every(
+    (line) => line.status === 'calculated' || line.status === 'not-applicable',
+  );
 
   return { registration, publicity, note, isComplete };
 }
