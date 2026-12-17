@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { calculateFeeTotal, calculateNotaryVat } from './src/domain/feeTotals';
 import {
   FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
   SafeAreaView, StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions
@@ -131,7 +132,7 @@ export default function App() {
 
   const ready = result?.status === 'ready' && result.amount !== undefined;
   const notaryFee = ready ? result.amount! : undefined;
-  const vat = notaryFee === undefined ? undefined : Number((notaryFee * 0.19).toFixed(4));
+  const vat = calculateNotaryVat(notaryFee);
 
   const defaultFiscalBase = Math.max(asNumber(amount) ?? 0, asNumber(registrationBase) ?? 0);
   const fiscalBase = asNumber(fiscalBaseOverride)
@@ -157,7 +158,7 @@ export default function App() {
     + (asNumber(stampFee) ?? 0) + (asNumber(otherFee) ?? 0);
   const calculatedSubtotal = notaryFee === undefined || missingFiscalInput
     ? undefined
-    : notaryFee + (vat ?? 0) + manualTotal;
+    : calculateFeeTotal(notaryFee, manualTotal);
 
   const missingInputs = result?.missingInputs ?? [];
   const needsForm = uiFields.includes('documentForm') || missingInputs.includes('documentForm');
