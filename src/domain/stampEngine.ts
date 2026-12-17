@@ -18,6 +18,7 @@ export type StampInput = {
   paper?: StampPaper;
   qualifyingSingleSidedReduction?: boolean;
   receiptAmount?: number;
+  chequeOrTransferConditionsMet?: boolean;
 };
 
 export const NOTARIAL_SPECIAL_REGISTER_STAMP = 30;
@@ -161,10 +162,16 @@ export function evaluateStamp(input: StampInput): StampResult {
         explanation: 'إيصال إيداع نقدي لدى بنك أو مؤسسة مماثلة: معفى من رسم المادة 100-أولاً وفق المادة 258 رابعاً.',
       };
     case 'cheque_or_bank_transfer':
+      if (input.chequeOrTransferConditionsMet !== true) {
+        return {
+          status: 'needs-input',
+          explanation: 'أكد استيفاء بيانات المادة 258 قبل تطبيق الإعفاء: تاريخ الشيك ورقمه والجهة المسحوب عليها أو بيانات التحويل وتاريخ تنفيذه والبنوك المعنية.',
+        };
+      }
       return {
         status: 'not-applicable',
         amount: 0,
-        explanation: 'السداد بشيك أو تحويل: يعفى من طابع المخالصة إذا أُدرجت البيانات المرجعية المطلوبة في المادة 258؛ تحقق من تاريخ الشيك ورقمه أو بيانات التحويل وتنفيذه والجهات البنكية.',
+        explanation: 'تم تأكيد وجود البيانات الإلزامية للسداد بشيك أو تحويل؛ لا يستحق طابع المخالصة وفق الإعفاء القانوني.',
       };
     case 'public_accountant_receipt':
       return {
