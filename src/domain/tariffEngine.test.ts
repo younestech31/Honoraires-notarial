@@ -36,4 +36,60 @@ describe('notarial tariff engine', () => {
     const result = evaluateTariff(findTariffVariant('76A')!, { actValue: 100000, bracketMode: 'cumulative' });
     expect(result.status).toBe('needs-choice');
   });
+  it('calculates the exact decimal 0.375 percent rate in item 66B', () => {
+    const result = evaluateTariff(findTariffVariant('66B')!, {
+      actValue: 1500000,
+      bracketMode: 'whole_by_range',
+    });
+    expect(result.status).toBe('ready');
+    expect(result.amount).toBe(5625);
+  });
+
+  it('calculates the cumulative decimal rate in item 66B', () => {
+    const result = evaluateTariff(findTariffVariant('66B')!, {
+      actValue: 1500000,
+      bracketMode: 'cumulative',
+    });
+    expect(result.status).toBe('ready');
+    expect(result.amount).toBe(7500);
+  });
+
+  it('applies an equal proportional minimum without asking for an unnecessary choice', () => {
+    const result = evaluateTariff(findTariffVariant('66B')!, {
+      actValue: 750000,
+      bracketMode: 'whole_by_range',
+    });
+    expect(result.status).toBe('ready');
+    expect(result.amount).toBe(3750);
+  });
+
+  it('blocks a bracket with no exact numeric rate instead of returning an invalid amount', () => {
+    const original = findTariffVariant('66B')!;
+    const broken = {
+      ...original,
+      calc: {
+        ...original.calc,
+        brackets: [{ from: 1, to: null, rateBp: null, rateText_ar: '0.375 %' }],
+      },
+    };
+    const result = evaluateTariff(broken, { actValue: 1500000, bracketMode: 'whole_by_range' });
+    expect(result.status).toBe('not-computable');
+    expect(result.amount).toBeUndefined();
+  });
+
+  it('validates all official tariff entries and their bracket rates', () => {
+    expect(tariffItems).toHaveLength(79);
+    expect(tariffVariants).toHaveLength(92);
+    expect(new Set(tariffVariants.map((variant) => variant.id)).size).toBe(92);
+    for (const variant of tariffVariants) {
+      if (variant.calc.kind !== 'brackets') continue;
+      for (const bracket of variant.calc.brackets ?? []) {
+        expect(
+          (typeof bracket.rateBp === 'number' && Number.isFinite(bracket.rateBp))
+          || (typeof bracket.ratePercent === 'number' && Number.isFinite(bracket.ratePercent))
+        ).toBe(true);
+      }
+    }
+  });
+
 });
