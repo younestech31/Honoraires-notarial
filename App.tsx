@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { calculateFeeTotal, calculateNotaryVat } from './src/domain/feeTotals';
-import { evaluateStamp, formatStampAmount, StampPaper, StampScenario } from './src/domain/stampEngine';
+import { calculateNotarialRegisterStamp, evaluateStamp, formatStampAmount, StampPaper, StampScenario } from './src/domain/stampEngine';
 import {
   FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
   SafeAreaView, StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions
@@ -25,6 +25,9 @@ const STAMP_SCENARIOS: { id: StampScenario; label: string; hint: string }[] = [
   { id: 'receipt_proportional', label: 'طابع نسبي على سند دفع أو إبراء', hint: 'بحسب مبلغ السند الخاضع' },
   { id: 'receipt_fixed', label: 'طابع مخالصة ثابت', hint: 'لأنواع الإيصالات المحددة قانوناً فقط' },
   { id: 'electronic_receipt', label: 'إيصال دفع إلكتروني', hint: 'معفى من الطابع النسبي في الحالة المنصوص عليها' },
+  { id: 'bank_cash_deposit', label: 'إيصال إيداع نقدي لدى بنك', hint: 'حالة إعفاء محددة في المادة 258' },
+  { id: 'cheque_or_bank_transfer', label: 'شيك أو تحويل بنكي/بريدي', hint: 'الإعفاء مشروط بإثبات البيانات المرجعية المطلوبة' },
+  { id: 'public_accountant_receipt', label: 'مخالصة محاسب عمومي', hint: 'مع مراعاة الاستثناءات الواردة في المادة 102' },
   { id: 'manual', label: 'إدخال يدوي', hint: 'عند الحاجة إلى تصفية خاصة' },
   { id: 'not_applicable', label: 'لا ينطبق رسم الطابع', hint: 'تحديد صريح لعدم الاستحقاق' },
 ];
@@ -135,6 +138,7 @@ export default function App() {
   const [stampSheets, setStampSheets] = useState('');
   const [stampPaper, setStampPaper] = useState<StampPaper>('normal');
   const [stampReduction, setStampReduction] = useState(false);
+  const [notarialRegisterStamp, setNotarialRegisterStamp] = useState(false);
   const [receiptAmount, setReceiptAmount] = useState('');
   const { height } = useWindowDimensions();
   const compact = height < 690;
@@ -188,7 +192,12 @@ export default function App() {
     qualifyingSingleSidedReduction: stampReduction,
     receiptAmount: asNumber(receiptAmount),
   }), [stampScenario, stampSheets, stampPaper, stampReduction, receiptAmount]);
-  const stampValue = stampResult.amount ?? asNumber(stampFee);
+  const stampValueWithoutRegister = stampResult.amount ?? asNumber(stampFee);
+  const registerStampResult = calculateNotarialRegisterStamp(notarialRegisterStamp);
+  const registerStampValue = registerStampResult.amount ?? 0;
+  const stampValue = stampValueWithoutRegister === undefined
+    ? (notarialRegisterStamp ? registerStampValue : undefined)
+    : stampValueWithoutRegister + registerStampValue;
 
   const registrationComplete = fiscalResult.registration.status === 'calculated'
     || fiscalResult.registration.status === 'not-applicable'
@@ -255,6 +264,7 @@ export default function App() {
     setStampSheets('');
     setStampPaper('normal');
     setStampReduction(false);
+    setNotarialRegisterStamp(false);
     setReceiptAmount('');
   };
 
@@ -334,6 +344,7 @@ export default function App() {
     setStampSheets('');
     setStampPaper('normal');
     setStampReduction(false);
+    setNotarialRegisterStamp(false);
     setReceiptAmount('');
   };
   const fiscalLineText = (status: string, amount: number | undefined, fallback: string) => {
@@ -668,7 +679,7 @@ export default function App() {
 
             {stampScenario === 'official_document' && (
               <>
-                <FieldInput label="عدد الأوراق الخاضعة للطابع" value={stampSheets} onChange={setStampSheets} placeholder="عدد الأوراق الفعلية" />
+                <FieldInput label="عدد أوراق النسخ والمستخرجات الخاضعة للطابع الحجمي" value={stampSheets} onChange={setStampSheets} placeholder="عدد الأوراق الفعلية للنسخ والمستخرجات" />
                 <Text style={styles.fieldLabel}>نوع الورق</Text>
                 <View style={styles.paperOptions}>
                   {PAPER_OPTIONS.map((option) => (
@@ -682,6 +693,11 @@ export default function App() {
                   <View style={[styles.booleanBox, stampReduction && styles.booleanBoxSelected]}>{stampReduction ? <Text style={styles.booleanTick}>✓</Text> : null}</View>
                   <Text style={styles.booleanLabel}>تتوفر شروط التخفيض للنصف وإلغاء الوجه غير المستعمل بإجراء مرخص</Text>
                 </Pressable>
+                <Pressable onPress={() => setNotarialRegisterStamp((value) => !value)} style={styles.booleanOption}>
+                  <View style={[styles.booleanBox, notarialRegisterStamp && styles.booleanBoxSelected]}>{notarialRegisterStamp ? <Text style={styles.booleanTick}>✓</Text> : null}</View>
+                  <Text style={styles.booleanLabel}>العقد التوثيقي غير معفى من التسجيل: أضف طابع السجل الخاص 30 دج وفق المادة 61</Text>
+                </Pressable>
+                <Text style={styles.sectionFootnote}>السجل الخاص له رسم ثابت مستقل؛ لا تضفه إلى عدد أوراق النسخ والمستخرجات أعلاه.</Text>
               </>
             )}
 
@@ -696,7 +712,8 @@ export default function App() {
               <Text style={styles.fiscalPreviewValue}>{stampLabel}</Text>
             </View>
             <Text style={styles.fiscalExplanation}>{stampResult.explanation}</Text>
-            <Text style={styles.sectionFootnote}>الطابع الحجمي للعقد والنسخ يختلف عن طابع المخالصات والإيصالات؛ لا يُطبق طابع الإيصال على كل عقد تلقائياً.</Text>
+            {notarialRegisterStamp && <Text style={styles.fiscalExplanation}>{registerStampResult.explanation}</Text>}
+            <Text style={styles.sectionFootnote}>الطابع الحجمي للعقد والنسخ يختلف عن طابع السجل الخاص وطابع المخالصات والإيصالات؛ لا تُدخل السجل الخاص ضمن عدد الأوراق أعلاه.</Text>
           </View>
 
           <View style={styles.editorSection}>
