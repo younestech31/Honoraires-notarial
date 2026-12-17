@@ -27,6 +27,7 @@ type Calc = {
   parts?: Calc[];
   to?: string;
   factor?: { num: number; den: number };
+  description_ar?: string;
 };
 
 export type TariffVariant = {
@@ -197,6 +198,22 @@ function evaluateVariantCore(
     return { status: 'not-computable', lines: [], warning: 'اكتُشف مرجع دائري في قاعدة التعريفة.' };
   }
 
+  const calc = variant.calc;
+  if (calc.kind === 'not_computable') {
+    return {
+      status: 'not-computable',
+      lines: [],
+      warning: calc.description_ar ?? 'هذا البند يحتاج إلى حسم طريقة الحساب قبل تفعيله.',
+    };
+  }
+  if (calc.kind === 'sum') {
+    return {
+      status: 'not-computable',
+      lines: [],
+      warning: 'هذا بند مركّب؛ لم تُعتمد جميع مكوناته وقواعد جمعها بعد، لذلك لن نعرض مبلغاً تقديرياً.',
+    };
+  }
+
   const conditionFields = CONDITIONS_ALREADY_SELECTED(variant);
   const missing: string[] = [];
   for (const field of variant.requiredInputs) {
@@ -208,7 +225,6 @@ function evaluateVariantCore(
     return { status: 'needs-input', lines: [], missingInputs: missing };
   }
 
-  const calc = variant.calc;
   if (calc.kind === 'fixed') {
     const form = input.documentForm;
     const amount = calc.amount ?? (form ? calc.byForm?.[form] : undefined);
@@ -345,9 +361,6 @@ function evaluateVariantCore(
     };
   }
 
-  if (calc.kind === 'sum') {
-    return { status: 'not-computable', lines: [], warning: 'هذا بند مركّب، ويحتاج إلى مراجعة مكوناته وربط وحدات العمل قبل تفعيله.' };
-  }
 
   return { status: 'not-computable', lines: [], warning: 'لم يتم اعتماد قاعدة حساب آلية لهذا البند بعد. لن نخمن مبلغاً.' };
 }
