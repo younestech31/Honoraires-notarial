@@ -72,10 +72,17 @@ function isValidNonNegativeInteger(value: number | undefined): value is number {
  * Article 60 maintains a 30 DA minimum stamp where the reduced-size rule applies.
  */
 export function calculateVolumetricStamp(input: StampInput): StampResult {
-  if (!isValidPositiveInteger(input.sheetCount)) {
+  if (!isValidNonNegativeInteger(input.sheetCount)) {
     return {
       status: 'needs-input',
-      explanation: 'أدخل عدد الأوراق الخاضعة للطابع، بما فيها الأوراق الأصلية والنسخ التي يشملها الرسم.',
+      explanation: 'أدخل عدد الأوراق الخاضعة للطابع الحجمي كعدد صحيح موجب أو صفر.',
+    };
+  }
+  if (input.sheetCount === 0) {
+    return {
+      status: 'not-applicable',
+      amount: 0,
+      explanation: 'لا توجد نسخ أو مستخرجات خاضعة للطابع الحجمي في هذه العملية؛ يبقى طابع السجل الخاص خياراً مستقلاً عند تحقق شرط المادة 61.',
     };
   }
   if (!input.paper) {
