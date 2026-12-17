@@ -37,6 +37,13 @@ describe('2026 fiscal fee calculation scenarios', () => {
     expect(result.isComplete).toBe(false);
   });
 
+  it('does not invent a lease publicity base when no assessed base is supplied', () => {
+    const result = evaluateFiscalFees({ scenario: 'immovable_lease' });
+    expect(result.publicity.status).toBe('needs-input');
+    expect(result.publicity.amount).toBeUndefined();
+    expect(result.isComplete).toBe(false);
+  });
+
   it('requires the lease duration when long-term Ijara is selected', () => {
     const result = evaluateFiscalFees({
       scenario: 'immovable_lease',
@@ -46,6 +53,17 @@ describe('2026 fiscal fee calculation scenarios', () => {
     expect(result.publicity.status).toBe('needs-input');
     expect(result.publicity.amount).toBeUndefined();
     expect(result.isComplete).toBe(false);
+  });
+
+  it('rejects a fractional Ijara duration instead of silently rounding it', () => {
+    const result = evaluateFiscalFees({
+      scenario: 'immovable_lease',
+      taxableBase: 12000000,
+      leaseDurationYears: 11.5,
+      ijaraMuntahiaBitamlik: true,
+    });
+    expect(result.publicity.status).toBe('needs-input');
+    expect(result.publicity.amount).toBeUndefined();
   });
 
   it('does not apply the fixed long-term Ijara fee for an 11-year term', () => {
