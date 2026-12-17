@@ -40,8 +40,14 @@ describe('Algerian stamp-duty calculator', () => {
     expect(result.amount).toBe(60);
   });
 
-  it('requires a positive whole number of sheets', () => {
-    for (const sheetCount of [undefined, 0, -1, 1.5, Number.POSITIVE_INFINITY]) {
+  it('accepts zero volumetric sheets when there are no chargeable copies or extracts', () => {
+    const result = calculateVolumetricStamp({ scenario: 'official_document', sheetCount: 0 });
+    expect(result.status).toBe('not-applicable');
+    expect(result.amount).toBe(0);
+  });
+
+  it('requires a whole non-negative number of sheets', () => {
+    for (const sheetCount of [undefined, -1, 1.5, Number.POSITIVE_INFINITY]) {
       const result = calculateVolumetricStamp({ scenario: 'official_document', paper: 'normal', sheetCount });
       expect(result.status).toBe('needs-input');
       expect(result.amount).toBeUndefined();
