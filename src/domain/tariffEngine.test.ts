@@ -158,6 +158,39 @@ describe('notarial tariff engine', () => {
     expect(result.warning).toContain('فجوة');
   });
 
+  it('blocks a bracket table whose final range does not cover higher values', () => {
+    const original = findTariffVariant('76A')!;
+    const broken = {
+      ...original,
+      calc: {
+        ...original.calc,
+        brackets: [
+          { from: 1, to: 500000, rateBp: 300 },
+          { from: 500001, to: 1000000, rateBp: 200 },
+        ],
+      },
+    };
+    const result = evaluateTariff(broken, { actValue: 1500000, bracketMode: 'cumulative' });
+    expect(result.status).toBe('not-computable');
+    expect(result.warning).toContain('لا تغطي');
+  });
+
+  it('blocks conflicting decimal-percent and basis-point values for the same tranche', () => {
+    const original = findTariffVariant('66B')!;
+    const broken = {
+      ...original,
+      calc: {
+        ...original.calc,
+        brackets: [
+          { from: 1, to: null, rateBp: 50, ratePercent: 0.375 },
+        ],
+      },
+    };
+    const result = evaluateTariff(broken, { actValue: 1500000, bracketMode: 'whole_by_range' });
+    expect(result.status).toBe('not-computable');
+    expect(result.amount).toBeUndefined();
+  });
+
   it('rejects unsafe, fractional, and non-finite money inputs', () => {
     const variant = findTariffVariant('76A')!;
     for (const actValue of [100.5, Number.POSITIVE_INFINITY, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
