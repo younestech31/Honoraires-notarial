@@ -7,6 +7,9 @@ import {
   BracketMode, DocumentForm, EvaluationInput, EvaluationResult, MinimumMode,
   evaluateTariff, formatDzd, requiredUiInputs, tariffVariants
 } from './src/domain/tariffEngine';
+import {
+  evaluateFiscalFees, FiscalScenario, formatFiscalAmount
+} from './src/domain/fiscalEngine';
 
 const C = {
   navy: '#172C43', navy2: '#263F59', gold: '#BE975E', bg: '#F2F4F6',
@@ -14,6 +17,17 @@ const C = {
   soft: '#F7F8FA', green: '#557A68', amber: '#987542', red: '#A45E53'
 };
 type Sheet = 'picker' | 'details' | 'treasury' | null;
+
+const FISCAL_SCENARIOS: { id: FiscalScenario; label: string }[] = [
+  { id: 'manual', label: 'إدخال يدوي' },
+  { id: 'immovable_sale', label: 'بيع عقار عادي' },
+  { id: 'immovable_sale_promise', label: 'وعد ببيع عقار' },
+  { id: 'immovable_promise_execution', label: 'تحقيق وعد البيع' },
+  { id: 'immovable_promise_resiliation', label: 'فسخ وعد البيع قبل التنفيذ' },
+  { id: 'immovable_lease', label: 'إيجار عقار' },
+  { id: 'immovable_partition', label: 'قسمة عقارية' },
+  { id: 'mortgage_inscription', label: 'قيد رهن رسمي' },
+];
 
 function digits(value: string): string { return value.replace(/\D/g, ''); }
 function moneyText(value: string): string {
@@ -94,6 +108,11 @@ export default function App() {
   const [publicityFee, setPublicityFee] = useState('');
   const [stampFee, setStampFee] = useState('');
   const [otherFee, setOtherFee] = useState('');
+  const [fiscalScenario, setFiscalScenario] = useState<FiscalScenario>('manual');
+  const [fiscalBaseOverride, setFiscalBaseOverride] = useState('');
+  const [leaseDuration, setLeaseDuration] = useState('');
+  const [ijaraMuntahia, setIjaraMuntahia] = useState(false);
+  const [hasAdditionalProportionalProvision, setHasAdditionalProportionalProvision] = useState<boolean | undefined>();
   const { height } = useWindowDimensions();
   const compact = height < 690;
 
@@ -116,9 +135,47 @@ export default function App() {
   const ready = result?.status === 'ready' && result.amount !== undefined;
   const notaryFee = ready ? result.amount! : undefined;
   const vat = notaryFee === undefined ? undefined : Number((notaryFee * 0.19).toFixed(4));
-  const manualTotal = (asNumber(registrationFee) ?? 0) + (asNumber(publicityFee) ?? 0)
+
+  const defaultFiscalBase = Math.max(asNumber(amount) ?? 0, asNumber(registrationBase) ?? 0);
+  const fiscalBase = asNumber(fiscalBaseOverride)
+    ?? (fiscalScenario === 'immovable_lease' ? undefined : defaultFiscalBase || undefined);
+  const fiscalResult = useMemo(() => evaluateFiscalFees({
+    scenario: fiscalScenario,
+    taxableBase: fiscalBase,
+    leaseDurationYears: asNumber(leaseDuration),
+    ijaraMuntahiaBitamlik: ijaraMuntahia,
+    hasAdditionalProportionalProvision,
+  }), [fiscalScenario, fiscalBase, leaseDuration, ijaraMuntahia, hasAdditionalProportionalProvision]);
+
+  const registrationValue = fiscalScenario === 'manual' || fiscalResult.registration.status === 'manual'
+    ? asNumber(registrationFee) : fiscalResult.registration.amount;
+  const publicityValue = fiscalScenario === 'manual' || fiscalResult.publicity.status === 'manual'
+    ? asNumber(publicityFee) : fiscalResult.publicity.amount;
+
+  const missingFiscalInput = fiscalScenario !== 'manual' && (
+    ['needs-input', 'needs-choice'].includes(fiscalResult.registration.status)
+    || ['needs-input', 'needs-choice'].includes(fiscalResult.publicity.status)
+    || (fiscalResult.registration.status === 'manual' && registrationValue === undefined)
+    || (fiscalResult.publicity.status === 'manual' && publicityValue === undefined)
+  );
+
+  const manualTotal = (registrationValue ?? 0) + (publicityValue ?? 0)
     + (asNumber(stampFee) ?? 0) + (asNumber(otherFee) ?? 0);
-  const calculatedSubtotal = notaryFee === undefined ? undefined : notaryFee + (vat ?? 0) + manualTotal;
+  const calculatedSubtotal = notaryFee === undefined || missingFiscalInput
+    ? undefined
+    : notaryFee + (vat ?? 0) + manualTotal;
+
+  const registrationDisplay = fiscalScenario !== 'manual' && fiscalResult.registration.status === 'needs-input'
+    ? 'أدخل الوعاء'
+    : fiscalScenario !== 'manual' && fiscalResult.registration.status === 'needs-choice'
+      ? 'يلزم اختيار'
+      : registrationValue === undefined ? 'غير مدخلة' : `${formatFiscalAmount(registrationValue)} دج`;
+
+  const publicityDisplay = fiscalScenario !== 'manual' && fiscalResult.publicity.status === 'needs-input'
+    ? 'أدخل الوعاء'
+    : fiscalScenario !== 'manual' && fiscalResult.publicity.status === 'needs-choice'
+      ? 'يلزم اختيار'
+      : publicityValue === undefined ? 'غير مدخل' : `${formatFiscalAmount(publicityValue)} دج`;
   const missingInputs = result?.missingInputs ?? [];
   const needsForm = uiFields.includes('documentForm') || missingInputs.includes('documentForm');
   const needsAmount = uiFields.includes('actValue');
