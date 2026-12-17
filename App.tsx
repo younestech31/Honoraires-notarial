@@ -207,6 +207,15 @@ export default function App() {
     setForm(undefined);
     setUnits('');
     setMinutes('');
+    setFiscalScenario('manual');
+    setFiscalBaseOverride('');
+    setRegistrationFee('');
+    setPublicityFee('');
+    setStampFee('');
+    setOtherFee('');
+    setLeaseDuration('');
+    setIjaraMuntahia(false);
+    setHasAdditionalProportionalProvision(undefined);
   };
 
   const reset = () => {
@@ -224,6 +233,11 @@ export default function App() {
     setPublicityFee('');
     setStampFee('');
     setOtherFee('');
+    setFiscalScenario('manual');
+    setFiscalBaseOverride('');
+    setLeaseDuration('');
+    setIjaraMuntahia(false);
+    setHasAdditionalProportionalProvision(undefined);
   };
 
   const chooseCalculation = (id: string) => {
@@ -236,9 +250,30 @@ export default function App() {
     ? 'أدخل المعطيات المطلوبة أولاً'
     : result?.warning
       ? 'نتيجة مشروطة بطريقة الحساب المختارة'
-      : treasuryEntered
-        ? 'يتضمن الرسوم التي أدخلتها يدوياً'
-        : 'لا يشمل بعد حقوق الخزينة غير المدخلة';
+      : missingFiscalInput
+        ? 'استكمل الوعاء أو الرسم اليدوي في التفاصيل'
+        : fiscalScenario !== 'manual'
+          ? 'الرسوم محسوبة وفق نوع العملية المختار'
+          : treasuryEntered
+            ? 'يتضمن الرسوم التي أدخلتها يدوياً'
+            : 'لا يشمل بعد الرسوم اليدوية غير المدخلة';
+
+  const changeFiscalScenario = (next: FiscalScenario) => {
+    setFiscalScenario(next);
+    setFiscalBaseOverride('');
+    setRegistrationFee('');
+    setPublicityFee('');
+    setLeaseDuration('');
+    setIjaraMuntahia(false);
+    setHasAdditionalProportionalProvision(undefined);
+  };
+
+  const fiscalLineText = (status: string, amount: number | undefined, fallback: string) => {
+    if (amount !== undefined) return `${formatFiscalAmount(amount)} دج`;
+    if (status === 'needs-input') return 'أدخل الوعاء';
+    if (status === 'needs-choice') return 'يلزم اختيار';
+    return fallback;
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -356,8 +391,8 @@ export default function App() {
                 <View style={styles.feeRows}>
                   <View style={styles.feeRow}><Text style={styles.feeName}>أتعاب الموثق</Text><Text style={styles.feeValue}>{notaryFee === undefined ? '—' : `${formatDzd(notaryFee)} دج`}</Text></View>
                   <View style={styles.feeRow}><Text style={styles.feeName}>الرسم على القيمة المضافة (19%)</Text><Text style={styles.feeValue}>{vat === undefined ? '—' : `${formatDzd(vat)} دج`}</Text></View>
-                  <View style={styles.feeRow}><Text style={styles.feeName}>حقوق التسجيل</Text><Text style={styles.feeValue}>{registrationFee ? `${formatDzd(asNumber(registrationFee) ?? 0)} دج` : 'غير مدخلة'}</Text></View>
-                  <View style={styles.feeRow}><Text style={styles.feeName}>الإشهار العقاري</Text><Text style={styles.feeValue}>{publicityFee ? `${formatDzd(asNumber(publicityFee) ?? 0)} دج` : 'غير مدخل'}</Text></View>
+                  <View style={styles.feeRow}><Text style={styles.feeName}>حقوق التسجيل</Text><Text style={styles.feeValue}>{fiscalLineText(fiscalResult.registration.status, registrationValue, 'غير مدخلة')}</Text></View>
+                  <View style={styles.feeRow}><Text style={styles.feeName}>الإشهار العقاري</Text><Text style={styles.feeValue}>{fiscalLineText(fiscalResult.publicity.status, publicityValue, 'غير مدخل')}</Text></View>
                   <View style={styles.feeRow}><Text style={styles.feeName}>رسوم الطابع ومصاريف أخرى</Text><Text style={styles.feeValue}>{stampFee || otherFee ? `${formatDzd((asNumber(stampFee) ?? 0)+(asNumber(otherFee) ?? 0))} دج` : 'غير مدخلة'}</Text></View>
                 </View>
               </>
@@ -439,15 +474,89 @@ export default function App() {
         </ScrollView>
       </NativeSheet>
 
-      <NativeSheet visible={sheet === 'treasury'} onClose={() => setSheet(null)} title="حقوق الخزينة والمصاريف" subtitle="إدخال يدوي مؤقت إلى حين اعتماد قواعد كل عملية">
-        <View style={styles.treasuryEditor}>
-          <FieldInput label="حقوق التسجيل" value={registrationFee} onChange={setRegistrationFee} placeholder="المبلغ بالدينار" />
-          <FieldInput label="الإشهار العقاري" value={publicityFee} onChange={setPublicityFee} placeholder="المبلغ بالدينار" />
+      <NativeSheet visible={sheet === 'treasury'} onClose={() => setSheet(null)} title="الرسوم الجبائية والمصاريف" subtitle="اختر نوع المعاملة لتفعيل القواعد التي تم التحقق منها">
+        <ScrollView style={styles.treasuryScroll} contentContainerStyle={styles.treasuryEditor} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <Text style={styles.fieldLabel}>نوع المعاملة الجبائية</Text>
+          <View style={styles.fiscalScenarioGrid}>
+            {FISCAL_SCENARIOS.map((option) => (
+              <Pressable
+                key={option.id}
+                onPress={() => changeFiscalScenario(option.id)}
+                style={[styles.fiscalScenarioChip, fiscalScenario === option.id && styles.fiscalScenarioChipSelected]}
+              >
+                <Text style={[styles.fiscalScenarioText, fiscalScenario === option.id && styles.fiscalScenarioTextSelected]}>{option.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+
+          {fiscalScenario !== 'manual' && fiscalScenario !== 'immovable_promise_resiliation' && fiscalScenario !== 'mortgage_inscription' && (
+            <FieldInput
+              label={fiscalScenario === 'immovable_lease' ? 'مجموع الإيجارات المتبقية لكامل المدة' : 'الوعاء الخاضع للرسوم بعد استبعاد أي حصة معفاة'}
+              value={fiscalBaseOverride}
+              onChange={setFiscalBaseOverride}
+              placeholder={fiscalScenario === 'immovable_lease' ? 'أدخل مجموع الإيجارات' : `تلقائياً: ${formatFiscalAmount(defaultFiscalBase)} دج`}
+            />
+          )}
+
+          {fiscalScenario === 'immovable_lease' && (
+            <>
+              <FieldInput label="مدة الإيجار بالسنوات" value={leaseDuration} onChange={setLeaseDuration} placeholder="عدد السنوات" />
+              <Pressable onPress={() => setIjaraMuntahia((value) => !value)} style={styles.booleanOption}>
+                <View style={[styles.booleanBox, ijaraMuntahia && styles.booleanBoxSelected]}>{ijaraMuntahia ? <Text style={styles.booleanTick}>✓</Text> : null}</View>
+                <Text style={styles.booleanLabel}>إيجار منتهٍ بالتمليك (Ijara Mountahia Bitamlik)</Text>
+              </Pressable>
+            </>
+          )}
+
+          {fiscalScenario === 'immovable_promise_execution' && (
+            <View style={styles.choiceBlock}>
+              <Text style={styles.choiceTitle}>هل يتضمن العقد حكماً مستقلاً آخر خاضعاً لرسم إشهار نسبي؟</Text>
+              <View style={styles.choiceRow}>
+                <Pressable onPress={() => setHasAdditionalProportionalProvision(false)} style={[styles.choiceChip, hasAdditionalProportionalProvision === false && styles.choiceChipSelected]}>
+                  <Text style={[styles.choiceText, hasAdditionalProportionalProvision === false && styles.choiceTextSelected]}>لا</Text>
+                </Pressable>
+                <Pressable onPress={() => setHasAdditionalProportionalProvision(true)} style={[styles.choiceChip, hasAdditionalProportionalProvision === true && styles.choiceChipSelected]}>
+                  <Text style={[styles.choiceText, hasAdditionalProportionalProvision === true && styles.choiceTextSelected]}>نعم</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+
+          {fiscalScenario !== 'manual' && (
+            <View style={styles.fiscalPreview}>
+              <Text style={styles.fiscalPreviewTitle}>الرسوم الناتجة عن السيناريو</Text>
+              <View style={styles.fiscalPreviewRow}>
+                <Text style={styles.fiscalPreviewLabel}>حقوق التسجيل</Text>
+                <Text style={styles.fiscalPreviewValue}>{fiscalLineText(fiscalResult.registration.status, fiscalResult.registration.amount, 'إدخال يدوي مطلوب')}</Text>
+              </View>
+              <View style={styles.fiscalPreviewRow}>
+                <Text style={styles.fiscalPreviewLabel}>الإشهار العقاري</Text>
+                <Text style={styles.fiscalPreviewValue}>{fiscalLineText(fiscalResult.publicity.status, fiscalResult.publicity.amount, 'إدخال يدوي مطلوب')}</Text>
+              </View>
+              <Text style={styles.fiscalExplanation}>{fiscalResult.note}</Text>
+              {fiscalResult.registration.status === 'manual' && (
+                <FieldInput label="حق التسجيل (إدخال يدوي)" value={registrationFee} onChange={setRegistrationFee} placeholder="المبلغ بالدينار" />
+              )}
+              {fiscalResult.publicity.status === 'manual' && (
+                <FieldInput label="الإشهار العقاري (إدخال يدوي)" value={publicityFee} onChange={setPublicityFee} placeholder="المبلغ بالدينار" />
+              )}
+              {(fiscalResult.registration.status === 'needs-input' || fiscalResult.publicity.status === 'needs-input' || fiscalResult.registration.status === 'needs-choice' || fiscalResult.publicity.status === 'needs-choice') && (
+                <View style={styles.warningBox}><Text style={styles.warningText}>لم يكتمل الحساب بعد. أدخل الوعاء أو أجب عن الاختيار المطلوب قبل اعتماد المجموع.</Text></View>
+              )}
+            </View>
+          )}
+
+          {fiscalScenario === 'manual' && (
+            <>
+              <FieldInput label="حقوق التسجيل" value={registrationFee} onChange={setRegistrationFee} placeholder="المبلغ بالدينار" />
+              <FieldInput label="الإشهار العقاري" value={publicityFee} onChange={setPublicityFee} placeholder="المبلغ بالدينار" />
+            </>
+          )}
           <FieldInput label="رسوم الطابع" value={stampFee} onChange={setStampFee} placeholder="المبلغ بالدينار" />
           <FieldInput label="مصاريف أخرى" value={otherFee} onChange={setOtherFee} placeholder="المبلغ بالدينار" />
-          <View style={styles.warningBox}><Text style={styles.warningText}>هذه المبالغ تُجمع كما أدخلتها فقط. لا تُستنتج نسب التسجيل أو الإشهار أو الطابع تلقائياً في هذه النسخة.</Text></View>
+          <View style={styles.warningBox}><Text style={styles.warningText}>رسوم الطابع والمصاريف الإضافية تبقى يدوية إلى حين تدقيق تعريفتها حسب نوع الوثيقة. تأكد من اختيار السيناريو والوعاء الصحيحين، واحتسب الإعفاءات قبل إدخال الوعاء الخاضع.</Text></View>
           <Pressable onPress={() => setSheet(null)} style={styles.doneButton}><Text style={styles.doneButtonText}>حفظ والعودة إلى الحاسبة</Text></Pressable>
-        </View>
+        </ScrollView>
       </NativeSheet>
     </SafeAreaView>
   );
