@@ -55,7 +55,7 @@ function moneyText(value: string): string {
 }
 function asNumber(value: string): number | undefined {
   const normalized = digits(value);
-  return normalized ? Number(normalized) : undefined;
+  return normalized.length > 0 ? Number(normalized) : undefined;
 }
 
 function FieldInput(props: {
