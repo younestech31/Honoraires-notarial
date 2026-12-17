@@ -296,6 +296,7 @@ export default function App() {
     setStampReduction(false);
     setNotarialRegisterStamp(false);
     setReceiptAmount('');
+    setChequeTransferConditionsMet(false);
     setRegistrationBaseOverride('');
     setPublicityBaseOverride('');
     setLeaseDuration('');
@@ -358,6 +359,7 @@ export default function App() {
     setStampReduction(false);
     setNotarialRegisterStamp(false);
     setReceiptAmount('');
+    setChequeTransferConditionsMet(false);
   };
   const fiscalLineText = (status: string, amount: number | undefined, fallback: string) => {
     if (amount !== undefined) return `${formatFiscalAmount(amount)} دج`;
