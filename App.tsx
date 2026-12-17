@@ -1,296 +1,504 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, SafeAreaView,
-  StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions
+  FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable,
+  SafeAreaView, StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions
 } from 'react-native';
+import {
+  BracketMode, DocumentForm, EvaluationInput, EvaluationResult, MinimumMode,
+  evaluateTariff, formatDzd, requiredUiInputs, tariffAmbiguityCount, tariffVariants
+} from './src/domain/tariffEngine';
 
-const COLORS = {
-  navy: '#172C43', navySoft: '#243E59', gold: '#C29A5B',
-  background: '#F2F4F6', white: '#FFFFFF', ink: '#1B2E42',
-  muted: '#7D8996', line: '#E9EDF1', pale: '#F7F8FA',
-  green: '#527C65', amber: '#987541'
+const C = {
+  navy: '#172C43', navy2: '#263F59', gold: '#BE975E', bg: '#F2F4F6',
+  white: '#FFFFFF', ink: '#1B2D40', muted: '#7D8996', line: '#E8ECF0',
+  soft: '#F7F8FA', green: '#557A68', amber: '#987542', red: '#A45E53'
 };
+type Sheet = 'picker' | 'details' | 'treasury' | null;
 
-const OPERATIONS = [
-  'بيع عقار',
-  'هبة عقارية',
-  'إيجار',
-  'وكالة',
-  'رهن رسمي',
-  'قسمة',
-  'عقد شركة',
-  'عملية أخرى'
-];
-
-const FEES = [
-  'أتعاب الموثق',
-  'الرسم على القيمة المضافة (TVA)',
-  'حقوق التسجيل',
-  'الإشهار العقاري',
-  'رسوم الطابع',
-  'رسوم أخرى'
-];
-
-function formatAmount(raw: string) {
-  const digits = raw.replace(/\D/g, '');
-  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+function digits(value: string): string { return value.replace(/\D/g, ''); }
+function moneyText(value: string): string {
+  return digits(value).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+function asNumber(value: string): number | undefined {
+  const normalized = digits(value);
+  return normalized ? Number(normalized) : undefined;
 }
 
-function NativeModal({
-  visible, onClose, title, children
-}: { visible: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
+function FieldInput(props: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  onChange: (value: string) => void;
+}) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={styles.scrim} onPress={onClose}>
-        <Pressable style={styles.modalCard} onPress={() => undefined}>
-          <View style={styles.modalHeader}>
-            <View>
-              <Text style={styles.modalTitle}>{title}</Text>
-              <Text style={styles.modalSubtitle}>حاسبة الرسوم والأتعاب التوثيقية</Text>
+    <View style={styles.inputGroup}>
+      <Text style={styles.fieldLabel}>{props.label}</Text>
+      <View style={styles.inputBox}>
+        <TextInput
+          value={moneyText(props.value)}
+          onChangeText={(value) => props.onChange(digits(value))}
+          keyboardType="number-pad"
+          placeholder={props.placeholder ?? 'أدخل المبلغ'}
+          placeholderTextColor="#AAB3BD"
+          style={styles.valueInput}
+          textAlign="right"
+          selectionColor={C.gold}
+        />
+        <Text style={styles.currency}>دج</Text>
+      </View>
+    </View>
+  );
+}
+
+function NativeSheet(props: {
+  visible: boolean;
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose}>
+      <View style={styles.modalBackdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={props.onClose} />
+        <SafeAreaView style={styles.sheet}>
+          <View style={styles.sheetHeader}>
+            <View style={styles.sheetHeadText}>
+              <Text style={styles.sheetTitle}>{props.title}</Text>
+              {!!props.subtitle && <Text style={styles.sheetSubtitle}>{props.subtitle}</Text>}
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onClose} style={styles.closeButton}>
-              <Text style={styles.closeText}>×</Text>
+            <Pressable onPress={props.onClose} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="إغلاق">
+              <Text style={styles.closeButtonText}>×</Text>
             </Pressable>
           </View>
-          {children}
-        </Pressable>
-      </Pressable>
+          {props.children}
+        </SafeAreaView>
+      </View>
     </Modal>
   );
 }
 
 export default function App() {
-  const [operation, setOperation] = useState(OPERATIONS[0]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [amount, setAmount] = useState('');
-  const [operationPicker, setOperationPicker] = useState(false);
-  const [detailsVisible, setDetailsVisible] = useState(false);
+  const [registrationBase, setRegistrationBase] = useState('');
+  const [showRegistrationBase, setShowRegistrationBase] = useState(false);
+  const [form, setForm] = useState<DocumentForm | undefined>();
+  const [units, setUnits] = useState('');
+  const [minutes, setMinutes] = useState('');
+  const [bracketMode, setBracketMode] = useState<BracketMode | undefined>();
+  const [minimumMode, setMinimumMode] = useState<MinimumMode | undefined>();
+  const [search, setSearch] = useState('');
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const [registrationFee, setRegistrationFee] = useState('');
+  const [publicityFee, setPublicityFee] = useState('');
+  const [stampFee, setStampFee] = useState('');
+  const [otherFee, setOtherFee] = useState('');
   const { height } = useWindowDimensions();
-  const compact = height < 700;
-  const formattedAmount = useMemo(() => formatAmount(amount), [amount]);
+  const compact = height < 690;
+
+  const variant = selectedId ? tariffVariants.find((v) => v.id === selectedId) : undefined;
+  const uiFields = variant ? requiredUiInputs(variant) : [];
+  const input: EvaluationInput = {
+    actValue: asNumber(amount),
+    registrationRightsValue: asNumber(registrationBase),
+    documentForm: form,
+    unitCount: asNumber(units),
+    durationMinutes: asNumber(minutes),
+    bracketMode,
+    minimumMode,
+  };
+  const result: EvaluationResult | undefined = useMemo(
+    () => variant ? evaluateTariff(variant, input) : undefined,
+    [variant, amount, registrationBase, form, units, minutes, bracketMode, minimumMode]
+  );
+
+  const ready = result?.status === 'ready' && result.amount !== undefined;
+  const notaryFee = ready ? result.amount! : undefined;
+  const vat = notaryFee === undefined ? undefined : Number((notaryFee * 0.19).toFixed(4));
+  const manualTotal = (asNumber(registrationFee) ?? 0) + (asNumber(publicityFee) ?? 0)
+    + (asNumber(stampFee) ?? 0) + (asNumber(otherFee) ?? 0);
+  const calculatedSubtotal = notaryFee === undefined ? undefined : notaryFee + (vat ?? 0) + manualTotal;
+  const missingInputs = result?.missingInputs ?? [];
+  const needsForm = uiFields.includes('documentForm') || missingInputs.includes('documentForm');
+  const needsAmount = uiFields.includes('actValue');
+  const needsUnits = uiFields.includes('unitCount');
+  const needsMinutes = uiFields.includes('durationMinutes');
+  const choices = result?.choices ?? [];
+  const modeChoices = choices.filter((choice) => choice.id === 'cumulative' || choice.id === 'whole_by_range');
+  const minimumChoices = choices.filter((choice) => choice.id === 'perceived_slice' || choice.id === 'full_first_bracket');
+
+  const filteredVariants = useMemo(() => {
+    const q = search.trim().toLocaleLowerCase('ar');
+    if (!q) return tariffVariants;
+    return tariffVariants.filter((v) =>
+      v.displayLabel.toLocaleLowerCase('ar').includes(q)
+      || v.id.toLocaleLowerCase().includes(q)
+      || String(v.itemNumber).includes(q)
+    );
+  }, [search]);
+
+  const pickVariant = (id: string) => {
+    setSelectedId(id);
+    setSheet(null);
+    setSearch('');
+    setBracketMode(undefined);
+    setMinimumMode(undefined);
+    setAmount('');
+    setRegistrationBase('');
+    setShowRegistrationBase(false);
+    setForm(undefined);
+    setUnits('');
+    setMinutes('');
+  };
 
   const reset = () => {
     Keyboard.dismiss();
-    setOperation(OPERATIONS[0]);
+    setSelectedId(null);
     setAmount('');
-    setDetailsVisible(false);
+    setRegistrationBase('');
+    setShowRegistrationBase(false);
+    setForm(undefined);
+    setUnits('');
+    setMinutes('');
+    setBracketMode(undefined);
+    setMinimumMode(undefined);
+    setRegistrationFee('');
+    setPublicityFee('');
+    setStampFee('');
+    setOtherFee('');
   };
+
+  const chooseCalculation = (id: string) => {
+    if (id === 'cumulative' || id === 'whole_by_range') setBracketMode(id);
+    if (id === 'perceived_slice' || id === 'full_first_bracket') setMinimumMode(id);
+  };
+
+  const treasuryEntered = manualTotal > 0;
+  const totalDescription = !ready
+    ? 'أدخل المعطيات المطلوبة أولاً'
+    : treasuryEntered
+      ? 'يتضمن الرسوم التي أدخلتها يدوياً'
+      : 'لا يشمل بعد حقوق الخزينة غير المدخلة';
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" />
-      <KeyboardAvoidingView
-        style={styles.keyboardRoot}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardAvoidingView style={styles.keyboardRoot} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={[styles.screen, compact && styles.screenCompact]}>
           <View style={styles.header}>
             <View style={styles.brand}>
-              <View style={styles.brandMark}><Text style={styles.brandLetter}>ح</Text></View>
+              <View style={styles.brandMark}><Text style={styles.brandLetter}>م</Text></View>
               <View>
                 <Text style={styles.appTitle}>حاسبة الموثق</Text>
-                <Text style={styles.appSubtitle}>الرسوم والأتعاب التوثيقية</Text>
+                <Text style={styles.appSubtitle}>تقدير الأتعاب والرسوم التوثيقية</Text>
               </View>
             </View>
-            <View style={styles.offlinePill}>
-              <View style={styles.offlineDot} />
-              <Text style={styles.offlineText}>تعمل دون إنترنت</Text>
-            </View>
+            <View style={styles.offlinePill}><View style={styles.offlineDot}/><Text style={styles.offlineText}>دون إنترنت</Text></View>
           </View>
 
-          <View style={[styles.calculatorCard, compact && styles.calculatorCardCompact]}>
-            <Text style={styles.fieldLabel}>نوع العملية</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="اختيار نوع العملية"
-              onPress={() => { Keyboard.dismiss(); setOperationPicker(true); }}
-              style={styles.selectField}
-            >
-              <Text style={styles.selectValue}>{operation}</Text>
-              <Text style={styles.chevron}>⌄</Text>
-            </Pressable>
-
-            <View style={styles.amountLabelRow}>
-              <Text style={styles.fieldLabel}>قيمة العملية</Text>
-              <Text style={styles.fieldHint}>بالدينار الجزائري</Text>
-            </View>
-            <View style={styles.amountField}>
-              <TextInput
-                accessibilityLabel="قيمة العملية بالدينار الجزائري"
-                value={formattedAmount}
-                onChangeText={value => setAmount(value.replace(/\D/g, ''))}
-                placeholder="أدخل المبلغ"
-                placeholderTextColor="#AAB3BD"
-                keyboardType="number-pad"
-                returnKeyType="done"
-                onSubmitEditing={Keyboard.dismiss}
-                style={styles.amountInput}
-                textAlign="right"
-                selectionColor={COLORS.gold}
-              />
-              <Text style={styles.currency}>دج</Text>
-            </View>
-
-            <View style={styles.summaryHeader}>
-              <Text style={styles.summaryTitle}>تفصيل الرسوم</Text>
-              <View style={styles.pendingBadge}>
-                <Text style={styles.pendingText}>قيد تدقيق القواعد</Text>
-              </View>
-            </View>
-
-            <View style={styles.feeList}>
-              {FEES.map((fee, index) => (
-                <View key={fee} style={[styles.feeRow, index === FEES.length - 1 && styles.lastFeeRow]}>
-                  <Text style={styles.feeName}>{fee}</Text>
-                  <Text style={styles.feeValue}>—</Text>
-                </View>
-              ))}
-            </View>
-
-            <View style={styles.totalPanel}>
-              <View style={styles.totalCopy}>
-                <Text style={styles.totalLabel}>المبلغ الإجمالي</Text>
-                <Text style={styles.totalHint}>
-                  {amount.length > 0 ? 'سيظهر بعد اعتماد قواعد الحساب' : 'أدخل قيمة العملية للبدء'}
+          <View style={[styles.card, compact && styles.cardCompact]}>
+            <View style={styles.selectBlock}>
+              <Text style={styles.fieldLabel}>العملية التوثيقية</Text>
+              <Pressable onPress={() => { Keyboard.dismiss(); setSheet('picker'); }} style={styles.selectButton}>
+                <Text numberOfLines={1} style={[styles.selectText, !variant && styles.placeholderText]}>
+                  {variant ? variant.displayLabel : 'اختر العملية من التعريفة'}
                 </Text>
+                <Text style={styles.chevron}>⌄</Text>
+              </Pressable>
+            </View>
+
+            {variant && (
+              <>
+                {needsAmount && (
+                  <FieldInput label="قيمة العقد أو المبلغ المعتمد" value={amount} onChange={setAmount} />
+                )}
+                {needsAmount && (
+                  <Pressable style={styles.optionalBaseToggle} onPress={() => setShowRegistrationBase((v) => !v)}>
+                    <Text style={styles.optionalBaseText}>
+                      {showRegistrationBase ? 'إخفاء قيمة التسجيل الإضافية' : 'قيمة التصفية لحقوق التسجيل إذا كانت أعلى'}
+                    </Text>
+                    <Text style={styles.optionalBaseIcon}>{showRegistrationBase ? '−' : '+'}</Text>
+                  </Pressable>
+                )}
+                {showRegistrationBase && needsAmount && (
+                  <FieldInput
+                    label="القيمة المعتمدة لدى مصلحة التسجيل"
+                    value={registrationBase}
+                    onChange={setRegistrationBase}
+                    placeholder="اتركه فارغاً إذا كانت نفس قيمة العقد"
+                  />
+                )}
+                {needsUnits && <FieldInput label="عدد وحدات العمل" value={units} onChange={setUnits} placeholder="عدد الوحدات" />}
+                {needsMinutes && <FieldInput label="مدة العمل بالدقائق" value={minutes} onChange={setMinutes} placeholder="مثال: 75" />}
+
+                {needsForm && (
+                  <View style={styles.formRow}>
+                    <Text style={styles.fieldLabel}>شكل العقد</Text>
+                    <View style={styles.formOptions}>
+                      <Pressable onPress={() => setForm('minute')} style={[styles.formChip, form === 'minute' && styles.formChipSelected]}>
+                        <Text style={[styles.formChipText, form === 'minute' && styles.formChipTextSelected]}>الأصل (Minute)</Text>
+                      </Pressable>
+                      <Pressable onPress={() => setForm('brevet')} style={[styles.formChip, form === 'brevet' && styles.formChipSelected]}>
+                        <Text style={[styles.formChipText, form === 'brevet' && styles.formChipTextSelected]}>بدون نسخة (Brevet)</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
+
+                {!!result && modeChoices.length > 0 && (
+                  <View style={styles.choiceBlock}>
+                    <Text style={styles.choiceTitle}>طريقة تطبيق الشرائح غير محسومة في المصدر:</Text>
+                    <View style={styles.choiceRow}>
+                      {modeChoices.map((choice) => (
+                        <Pressable key={choice.id} onPress={() => chooseCalculation(choice.id)} style={[styles.choiceChip, bracketMode === choice.id && styles.choiceChipSelected]}>
+                          <Text style={[styles.choiceText, bracketMode === choice.id && styles.choiceTextSelected]}>{choice.label}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+                )}
+
+                {!!result && minimumChoices.length > 0 && (
+                  <View style={styles.choiceBlock}>
+                    <Text style={styles.choiceTitle}>طريقة الحد الأدنى النسبي غير محسومة:</Text>
+                    <View style={styles.choiceColumn}>
+                      {minimumChoices.map((choice) => (
+                        <Pressable key={choice.id} onPress={() => chooseCalculation(choice.id)} style={[styles.choiceChip, minimumMode === choice.id && styles.choiceChipSelected]}>
+                          <Text style={[styles.choiceText, minimumMode === choice.id && styles.choiceTextSelected]}>{choice.label}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+                )}
+
+                {result?.status === 'not-computable' && (
+                  <View style={styles.warningBox}><Text style={styles.warningText}>{result.warning}</Text></View>
+                )}
+                {result?.status === 'needs-input' && result.warning && (
+                  <View style={styles.warningBox}><Text style={styles.warningText}>{result.warning}</Text></View>
+                )}
+
+                <View style={styles.summaryHeader}>
+                  <Text style={styles.summaryTitle}>ملخص المبلغ</Text>
+                  {ready
+                    ? <View style={styles.readyBadge}><Text style={styles.readyBadgeText}>تم الحساب</Text></View>
+                    : <View style={styles.pendingBadge}><Text style={styles.pendingBadgeText}>يتطلب استكمالاً</Text></View>}
+                </View>
+                <View style={styles.feeRows}>
+                  <View style={styles.feeRow}><Text style={styles.feeName}>أتعاب الموثق</Text><Text style={styles.feeValue}>{notaryFee === undefined ? '—' : \`\${formatDzd(notaryFee)} دج\`}</Text></View>
+                  <View style={styles.feeRow}><Text style={styles.feeName}>الرسم على القيمة المضافة (19%)</Text><Text style={styles.feeValue}>{vat === undefined ? '—' : \`\${formatDzd(vat)} دج\`}</Text></View>
+                  <View style={styles.feeRow}><Text style={styles.feeName}>حقوق التسجيل</Text><Text style={styles.feeValue}>{registrationFee ? \`\${formatDzd(asNumber(registrationFee) ?? 0)} دج\` : 'غير مدخلة'}</Text></View>
+                  <View style={styles.feeRow}><Text style={styles.feeName}>الإشهار العقاري</Text><Text style={styles.feeValue}>{publicityFee ? \`\${formatDzd(asNumber(publicityFee) ?? 0)} دج\` : 'غير مدخل'}</Text></View>
+                  <View style={styles.feeRow}><Text style={styles.feeName}>رسوم الطابع ومصاريف أخرى</Text><Text style={styles.feeValue}>{stampFee || otherFee ? \`\${formatDzd((asNumber(stampFee) ?? 0)+(asNumber(otherFee) ?? 0))} دج\` : 'غير مدخلة'}</Text></View>
+                </View>
+              </>
+            )}
+
+            {!variant && (
+              <View style={styles.emptyState}>
+                <View style={styles.emptyIcon}><Text style={styles.emptyIconText}>⌕</Text></View>
+                <Text style={styles.emptyTitle}>ابدأ باختيار العملية</Text>
+                <Text style={styles.emptyCopy}>تضم القائمة بنود التعريفة الرسمية وحالاتها الفرعية. سيظهر نموذج الحساب المناسب بعد الاختيار.</Text>
+                <Text style={styles.emptyCount}>79 بنداً • 92 حالة فرعية</Text>
               </View>
-              <Text style={styles.totalValue}>— <Text style={styles.totalCurrency}>دج</Text></Text>
-            </View>
+            )}
 
-            <View style={styles.actions}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => { Keyboard.dismiss(); setDetailsVisible(true); }}
-                style={({ pressed }) => [styles.detailsButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.detailsIcon}>ⓘ</Text>
-                <Text style={styles.detailsButtonText}>تفاصيل النسب والحساب</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="حساب جديد"
-                onPress={reset}
-                style={({ pressed }) => [styles.resetButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.resetIcon}>↻</Text>
-              </Pressable>
+            <View style={styles.bottomArea}>
+              <View style={styles.totalPanel}>
+                <View style={styles.totalCopy}>
+                  <Text style={styles.totalLabel}>{ready ? 'المجموع الحالي' : 'الإجمالي'}</Text>
+                  <Text style={styles.totalHint}>{totalDescription}</Text>
+                </View>
+                <Text style={styles.totalValue}>{calculatedSubtotal === undefined ? '—' : formatDzd(calculatedSubtotal)} <Text style={styles.totalCurrency}>دج</Text></Text>
+              </View>
+              <View style={styles.actions}>
+                <Pressable
+                  onPress={() => setSheet('treasury')}
+                  disabled={!variant}
+                  style={[styles.treasuryButton, !variant && styles.disabledButton]}
+                >
+                  <Text style={styles.buttonIcon}>＋</Text><Text style={styles.treasuryButtonText}>إدخال رسوم الخزينة</Text>
+                </Pressable>
+                <Pressable onPress={() => setSheet('details')} disabled={!variant} style={[styles.detailsButton, !variant && styles.disabledButton]}>
+                  <Text style={styles.detailsButtonText}>تفاصيل</Text>
+                </Pressable>
+                <Pressable onPress={reset} style={styles.resetButton}><Text style={styles.resetIcon}>↻</Text></Pressable>
+              </View>
             </View>
           </View>
-
-          <View style={styles.footer}>
-            <Text style={styles.footerMark}>◆</Text>
-            <Text style={styles.footerText}>أداة مساعدة — تُراجع القواعد قبل اعتماد النتائج</Text>
-          </View>
+          <View style={styles.footer}><Text style={styles.footerMark}>◆</Text><Text style={styles.footerText}>الحسابات غير المحسومة لا تُعرض كقيمة نهائية</Text><Text style={styles.footerVersion}>V1</Text></View>
         </View>
       </KeyboardAvoidingView>
 
-      <NativeModal visible={operationPicker} onClose={() => setOperationPicker(false)} title="اختر نوع العملية">
-        <View style={styles.optionsList}>
-          {OPERATIONS.map(item => (
-            <Pressable
-              key={item}
-              onPress={() => { setOperation(item); setOperationPicker(false); }}
-              style={[styles.option, item === operation && styles.optionSelected]}
-            >
-              <Text style={[styles.optionText, item === operation && styles.optionTextSelected]}>{item}</Text>
-              {item === operation ? <Text style={styles.optionCheck}>✓</Text> : null}
+      <NativeSheet visible={sheet === 'picker'} onClose={() => setSheet(null)} title="اختر العملية" subtitle="ابحث برقم البند أو باسمه">
+        <TextInput value={search} onChangeText={setSearch} placeholder="بحث في 92 حالة..." placeholderTextColor="#9AA5B0" style={styles.searchInput} />
+        <FlatList
+          data={filteredVariants}
+          keyExtractor={(item) => item.id}
+          keyboardShouldPersistTaps="handled"
+          style={styles.variantList}
+          initialNumToRender={18}
+          renderItem={({ item }) => (
+            <Pressable onPress={() => pickVariant(item.id)} style={[styles.variantOption, selectedId === item.id && styles.variantOptionSelected]}>
+              <View style={styles.variantCopy}>
+                <Text style={styles.variantLabel}>{item.displayLabel}</Text>
+                <Text style={styles.variantMeta}>#{item.id} · {item.verification?.status === 'ambiguous' ? 'طريقة الحساب تحتاج اختياراً' : 'قواعد مثبتة في ملف التعريفة'}</Text>
+              </View>
+              {selectedId === item.id && <Text style={styles.selectedTick}>✓</Text>}
             </Pressable>
-          ))}
-        </View>
-      </NativeModal>
+          )}
+          ListEmptyComponent={<Text style={styles.noResults}>لا توجد نتائج مطابقة.</Text>}
+        />
+        <Text style={styles.modalFootnote}>الاختيار يحدد البند والحالة الفرعية معاً.</Text>
+      </NativeSheet>
 
-      <NativeModal visible={detailsVisible} onClose={() => setDetailsVisible(false)} title="تفاصيل الحساب">
-        <View style={styles.notice}>
-          <Text style={styles.noticeIcon}>ⓘ</Text>
-          <Text style={styles.noticeText}>
-            ستعرض هذه المساحة النسب والشرائح وأساس الحساب للتعلّم. لا تُعرض حالياً أي نسبة أو نتيجة غير متحقق منها.
-          </Text>
+      <NativeSheet visible={sheet === 'details'} onClose={() => setSheet(null)} title="تفاصيل الحساب" subtitle="النسب وطريقة الوصول إلى النتيجة">
+        <View style={styles.detailsScroll}>
+          {!!variant && <Text style={styles.detailOperation}>{variant.displayLabel}</Text>}
+          {!!result?.warning && <View style={styles.warningBox}><Text style={styles.warningText}>{result.warning}</Text></View>}
+          {!!result?.lines.length && result.lines.map((line, index) => (
+            <View key={index} style={styles.detailLine}>
+              <View style={styles.detailCopy}>
+                <Text style={styles.detailLabel}>{line.label}</Text>
+                <Text style={styles.detailText}>{line.detail}</Text>
+              </View>
+              {line.amount !== undefined && <Text style={styles.detailAmount}>{formatDzd(line.amount)} دج</Text>}
+            </View>
+          ))}
+          {!!variant?.note_ar && <Text style={styles.sourceNote}>{variant.note_ar}</Text>}
+          {!!variant?.source?.rawText_ar && <Text style={styles.sourceText}>{variant.source.rawText_ar}</Text>}
+          {!!variant?.verification?.issues?.length && (
+            <View style={styles.warningBox}><Text style={styles.warningText}>{variant.verification.issues.join('، ')}</Text></View>
+          )}
+          <Text style={styles.detailFootnote}>الحسابات المعروضة تعتمد البيانات المنقولة إلى ملف التعريفة؛ راجع أصل النص وأي تعليمات لاحقة قبل اعتمادها مهنياً.</Text>
         </View>
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>العملية المختارة</Text>
-          <Text style={styles.detailValue}>{operation}</Text>
+      </NativeSheet>
+
+      <NativeSheet visible={sheet === 'treasury'} onClose={() => setSheet(null)} title="حقوق الخزينة والمصاريف" subtitle="إدخال يدوي مؤقت إلى حين اعتماد قواعد كل عملية">
+        <View style={styles.treasuryEditor}>
+          <FieldInput label="حقوق التسجيل" value={registrationFee} onChange={setRegistrationFee} placeholder="المبلغ بالدينار" />
+          <FieldInput label="الإشهار العقاري" value={publicityFee} onChange={setPublicityFee} placeholder="المبلغ بالدينار" />
+          <FieldInput label="رسوم الطابع" value={stampFee} onChange={setStampFee} placeholder="المبلغ بالدينار" />
+          <FieldInput label="مصاريف أخرى" value={otherFee} onChange={setOtherFee} placeholder="المبلغ بالدينار" />
+          <View style={styles.warningBox}><Text style={styles.warningText}>هذه المبالغ تُجمع كما أدخلتها فقط. لا تُستنتج نسب التسجيل أو الإشهار أو الطابع تلقائياً في هذه النسخة.</Text></View>
+          <Pressable onPress={() => setSheet(null)} style={styles.doneButton}><Text style={styles.doneButtonText}>حفظ والعودة إلى الحاسبة</Text></Pressable>
         </View>
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>قيمة العملية</Text>
-          <Text style={styles.detailValue}>{formattedAmount || '—'} دج</Text>
-        </View>
-        <View style={[styles.detailRow, styles.lastDetailRow]}>
-          <Text style={styles.detailLabel}>حالة قواعد الحساب</Text>
-          <Text style={styles.detailStatus}>قيد التحقق</Text>
-        </View>
-      </NativeModal>
+      </NativeSheet>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: COLORS.background },
+  safeArea: { flex: 1, backgroundColor: C.bg },
   keyboardRoot: { flex: 1 },
-  screen: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 8, paddingBottom: 5 },
-  screenCompact: { paddingHorizontal: 14, paddingTop: 4 },
-  header: { minHeight: 76, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  screen: { flex: 1, width: '100%', maxWidth: 540, alignSelf: 'center', paddingHorizontal: 17, paddingTop: 5, paddingBottom: 3 },
+  screenCompact: { paddingHorizontal: 12, paddingTop: 2 },
+  header: { minHeight: 66, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  brandMark: { width: 43, height: 43, borderRadius: 13, backgroundColor: COLORS.navy, alignItems: 'center', justifyContent: 'center' },
-  brandLetter: { color: COLORS.gold, fontSize: 24, fontWeight: '700' },
-  appTitle: { color: COLORS.navy, fontSize: 18, fontWeight: '800', textAlign: 'right' },
-  appSubtitle: { color: COLORS.muted, fontSize: 10, marginTop: 2, textAlign: 'right' },
-  offlinePill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 9, paddingVertical: 6, backgroundColor: '#E8F0EB', borderRadius: 20 },
-  offlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.green },
-  offlineText: { color: COLORS.green, fontSize: 9, fontWeight: '600' },
-  calculatorCard: { flex: 1, minHeight: 0, backgroundColor: COLORS.white, borderWidth: 1, borderColor: '#E7EBEF', borderRadius: 21, padding: 16, justifyContent: 'flex-start' },
-  calculatorCardCompact: { padding: 13 },
-  fieldLabel: { color: '#35485C', fontSize: 12, fontWeight: '700', textAlign: 'right' },
-  selectField: { height: 46, borderWidth: 1, borderColor: '#DEE4E9', borderRadius: 11, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 7 },
-  selectValue: { color: COLORS.ink, fontSize: 13, fontWeight: '600' },
-  chevron: { color: '#82909D', fontSize: 21, marginTop: -7 },
-  amountLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 15 },
-  fieldHint: { color: '#8995A1', fontSize: 10 },
-  amountField: { height: 49, borderWidth: 1, borderColor: '#DEE4E9', borderRadius: 11, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', marginTop: 7 },
-  amountInput: { flex: 1, padding: 0, color: COLORS.navy, fontSize: 22, fontWeight: '700', writingDirection: 'ltr' },
-  currency: { color: '#778695', fontSize: 12, marginLeft: 8 },
-  summaryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 17, marginBottom: 4 },
-  summaryTitle: { color: COLORS.ink, fontSize: 12, fontWeight: '800' },
-  pendingBadge: { backgroundColor: '#F6F0E6', borderRadius: 20, paddingHorizontal: 8, paddingVertical: 4 },
-  pendingText: { color: COLORS.amber, fontSize: 9, fontWeight: '600' },
-  feeList: { flexGrow: 0 },
-  feeRow: { minHeight: 34, borderBottomWidth: 1, borderBottomColor: '#F0F2F4', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  lastFeeRow: { borderBottomWidth: 0 },
-  feeName: { color: '#627183', fontSize: 10.5, textAlign: 'right', flex: 1 },
-  feeValue: { color: '#34495E', fontSize: 12, fontWeight: '700', minWidth: 32, textAlign: 'left' },
-  totalPanel: { marginTop: 'auto', minHeight: 70, borderRadius: 13, backgroundColor: COLORS.navy, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  brandMark: { width: 39, height: 39, borderRadius: 12, backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center' },
+  brandLetter: { color: C.gold, fontSize: 22, fontWeight: '800' },
+  appTitle: { color: C.navy, fontSize: 17, fontWeight: '800', textAlign: 'right' },
+  appSubtitle: { color: C.muted, fontSize: 9, marginTop: 1, textAlign: 'right' },
+  offlinePill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 20, backgroundColor: '#E7EFEA' },
+  offlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.green },
+  offlineText: { color: C.green, fontSize: 9, fontWeight: '700' },
+  card: { flex: 1, minHeight: 0, padding: 15, borderRadius: 20, backgroundColor: C.white, borderWidth: 1, borderColor: C.line },
+  cardCompact: { padding: 11 },
+  selectBlock: { marginBottom: 10 },
+  fieldLabel: { color: '#35485C', fontSize: 11, fontWeight: '700', textAlign: 'right' },
+  selectButton: { minHeight: 43, borderWidth: 1, borderColor: '#DEE4E9', borderRadius: 11, paddingHorizontal: 11, marginTop: 5, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  selectText: { flex: 1, color: C.ink, textAlign: 'right', fontSize: 12, fontWeight: '600' },
+  placeholderText: { color: '#A0AAB4', fontWeight: '500' },
+  chevron: { color: '#82909D', fontSize: 21, marginTop: -6 },
+  inputGroup: { marginBottom: 8 },
+  inputBox: { height: 42, borderWidth: 1, borderColor: '#DEE4E9', borderRadius: 10, marginTop: 5, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center' },
+  valueInput: { flex: 1, padding: 0, color: C.navy, fontSize: 18, fontWeight: '700', writingDirection: 'ltr' },
+  currency: { color: C.muted, fontSize: 11, marginLeft: 7 },
+  optionalBaseToggle: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: -2, marginBottom: 6, paddingVertical: 2 },
+  optionalBaseText: { color: C.navy2, fontSize: 9, fontWeight: '600' },
+  optionalBaseIcon: { color: C.gold, fontSize: 14, fontWeight: '800' },
+  formRow: { marginBottom: 8 },
+  formOptions: { flexDirection: 'row', gap: 7, marginTop: 5 },
+  formChip: { paddingHorizontal: 9, paddingVertical: 7, borderWidth: 1, borderColor: C.line, borderRadius: 9 },
+  formChipSelected: { backgroundColor: '#EEF2F6', borderColor: C.navy2 },
+  formChipText: { color: '#718091', fontSize: 9, fontWeight: '600' },
+  formChipTextSelected: { color: C.navy, fontWeight: '800' },
+  choiceBlock: { marginTop: 1, marginBottom: 5 },
+  choiceTitle: { color: C.amber, fontSize: 9, fontWeight: '700', textAlign: 'right', marginBottom: 5 },
+  choiceRow: { flexDirection: 'row', gap: 6 },
+  choiceColumn: { gap: 5 },
+  choiceChip: { borderWidth: 1, borderColor: '#E6DCC9', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: '#FBF9F5' },
+  choiceChipSelected: { borderColor: C.gold, backgroundColor: '#F4EEDF' },
+  choiceText: { color: '#80663E', fontSize: 9, textAlign: 'center', fontWeight: '600' },
+  choiceTextSelected: { color: '#5E4829', fontWeight: '800' },
+  warningBox: { padding: 9, borderRadius: 9, backgroundColor: '#FBF5EA', marginVertical: 5 },
+  warningText: { color: '#82643B', fontSize: 9.5, lineHeight: 16, textAlign: 'right' },
+  summaryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 7, marginBottom: 3 },
+  summaryTitle: { color: C.ink, fontSize: 11, fontWeight: '800' },
+  readyBadge: { backgroundColor: '#E9F1EC', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 12 },
+  readyBadgeText: { color: C.green, fontSize: 8, fontWeight: '700' },
+  pendingBadge: { backgroundColor: '#F6F0E6', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 12 },
+  pendingBadgeText: { color: C.amber, fontSize: 8, fontWeight: '700' },
+  feeRows: { flexGrow: 0 },
+  feeRow: { minHeight: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#F0F2F4', gap: 5 },
+  feeName: { flex: 1, textAlign: 'right', color: '#667586', fontSize: 9.5 },
+  feeValue: { color: '#34495E', fontSize: 9.5, fontWeight: '700', textAlign: 'left' },
+  emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22 },
+  emptyIcon: { width: 52, height: 52, borderRadius: 17, backgroundColor: '#EEF2F5', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  emptyIconText: { color: C.navy2, fontSize: 28 },
+  emptyTitle: { color: C.navy, fontSize: 14, fontWeight: '800', marginBottom: 5 },
+  emptyCopy: { color: C.muted, fontSize: 10, lineHeight: 17, textAlign: 'center' },
+  emptyCount: { color: C.gold, fontSize: 10, fontWeight: '700', marginTop: 10 },
+  bottomArea: { marginTop: 'auto' },
+  totalPanel: { minHeight: 66, backgroundColor: C.navy, borderRadius: 13, paddingHorizontal: 12, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   totalCopy: { flex: 1 },
-  totalLabel: { color: COLORS.white, fontSize: 13, fontWeight: '800', textAlign: 'right' },
-  totalHint: { color: '#BAC6D1', fontSize: 9, marginTop: 4, textAlign: 'right' },
-  totalValue: { color: COLORS.white, fontSize: 24, fontWeight: '800' },
-  totalCurrency: { color: '#D9C59F', fontSize: 11, fontWeight: '600' },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
-  detailsButton: { flex: 1, height: 42, borderRadius: 10, borderWidth: 1, borderColor: '#DEE4E9', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: COLORS.white },
-  detailsIcon: { color: COLORS.navySoft, fontSize: 17, fontWeight: '700' },
-  detailsButtonText: { color: COLORS.navySoft, fontSize: 11, fontWeight: '700' },
-  resetButton: { width: 45, height: 42, borderRadius: 10, borderWidth: 1, borderColor: '#DEE4E9', alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.pale },
-  resetIcon: { color: '#657587', fontSize: 22 },
-  pressed: { opacity: 0.68 },
-  footer: { height: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  footerMark: { color: '#93A0AC', fontSize: 7 },
-  footerText: { color: '#8995A1', fontSize: 9 },
-  scrim: { flex: 1, backgroundColor: '#0B1B2B80', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  modalCard: { width: '100%', maxWidth: 430, backgroundColor: COLORS.white, borderRadius: 21, padding: 19 },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
-  modalTitle: { color: COLORS.navy, fontSize: 17, fontWeight: '800', textAlign: 'right' },
-  modalSubtitle: { color: COLORS.muted, fontSize: 10, marginTop: 3, textAlign: 'right' },
-  closeButton: { width: 34, height: 34, borderRadius: 10, backgroundColor: '#F0F2F4', alignItems: 'center', justifyContent: 'center' },
-  closeText: { color: '#5B6A79', fontSize: 24, lineHeight: 27 },
-  optionsList: { gap: 5 },
-  option: { minHeight: 42, borderRadius: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  optionSelected: { backgroundColor: '#F1F4F7' },
-  optionText: { color: '#526274', fontSize: 12, fontWeight: '500' },
-  optionTextSelected: { color: COLORS.navy, fontWeight: '800' },
-  optionCheck: { color: COLORS.gold, fontSize: 16, fontWeight: '800' },
-  notice: { backgroundColor: '#F4F6F8', borderRadius: 12, padding: 12, flexDirection: 'row', alignItems: 'flex-start', gap: 9, marginBottom: 14 },
-  noticeIcon: { color: COLORS.navySoft, fontSize: 18 },
-  noticeText: { flex: 1, color: '#667689', fontSize: 11, lineHeight: 19, textAlign: 'right' },
-  detailRow: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#EDF0F2' },
-  lastDetailRow: { borderBottomWidth: 0 },
-  detailLabel: { color: '#7B8997', fontSize: 11 },
-  detailValue: { color: COLORS.ink, fontSize: 11, fontWeight: '700' },
-  detailStatus: { color: COLORS.amber, fontSize: 11, fontWeight: '700' }
+  totalLabel: { color: C.white, fontSize: 12, fontWeight: '800', textAlign: 'right' },
+  totalHint: { color: '#C0CAD4', fontSize: 8, marginTop: 3, textAlign: 'right' },
+  totalValue: { color: C.white, fontSize: 21, fontWeight: '800' },
+  totalCurrency: { color: '#DEC69D', fontSize: 10, fontWeight: '700' },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
+  treasuryButton: { flex: 1, height: 38, borderRadius: 9, borderWidth: 1, borderColor: '#DDE4E9', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 4 },
+  treasuryButtonText: { color: C.navy2, fontSize: 9, fontWeight: '700' },
+  buttonIcon: { color: C.gold, fontSize: 16, fontWeight: '700' },
+  detailsButton: { width: 75, height: 38, borderRadius: 9, borderWidth: 1, borderColor: '#DDE4E9', alignItems: 'center', justifyContent: 'center' },
+  detailsButtonText: { color: C.navy2, fontSize: 9, fontWeight: '700' },
+  resetButton: { width: 39, height: 38, borderRadius: 9, borderWidth: 1, borderColor: '#DDE4E9', backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' },
+  resetIcon: { color: '#657587', fontSize: 21 },
+  disabledButton: { opacity: 0.35 },
+  footer: { height: 25, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5 },
+  footerMark: { color: '#A0AAB4', fontSize: 6 },
+  footerText: { color: '#909BA6', fontSize: 8 },
+  footerVersion: { color: '#AAB2BA', fontSize: 8, marginLeft: 4 },
+  modalBackdrop: { flex: 1, backgroundColor: '#0B1B2BCC', justifyContent: 'flex-end' },
+  sheet: { width: '100%', maxHeight: '91%', backgroundColor: C.white, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 17, paddingTop: 16, paddingBottom: 12 },
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  sheetHeadText: { flex: 1 },
+  sheetTitle: { color: C.navy, fontSize: 17, fontWeight: '800', textAlign: 'right' },
+  sheetSubtitle: { color: C.muted, fontSize: 10, marginTop: 3, textAlign: 'right' },
+  closeButton: { width: 32, height: 32, borderRadius: 10, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center', marginLeft: 12 },
+  closeButtonText: { color: '#5D6A77', fontSize: 23, lineHeight: 26 },
+  searchInput: { height: 42, borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 12, textAlign: 'right', color: C.ink, fontSize: 12, marginBottom: 8 },
+  variantList: { flexGrow: 0, maxHeight: '78%' },
+  variantOption: { minHeight: 53, borderBottomWidth: 1, borderBottomColor: '#EFF1F3', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 7, gap: 8 },
+  variantOptionSelected: { backgroundColor: '#F6F8FA' },
+  variantCopy: { flex: 1 },
+  variantLabel: { color: C.ink, fontSize: 11, textAlign: 'right', fontWeight: '600' },
+  variantMeta: { color: C.muted, fontSize: 8, textAlign: 'right', marginTop: 3 },
+  selectedTick: { color: C.green, fontSize: 17, fontWeight: '800' },
+  noResults: { color: C.muted, fontSize: 12, textAlign: 'center', padding: 30 },
+  modalFootnote: { color: C.muted, fontSize: 9, textAlign: 'right', paddingTop: 8 },
+  detailsScroll: { maxHeight: '82%' },
+  detailOperation: { color: C.navy, fontSize: 11, fontWeight: '800', textAlign: 'right', marginBottom: 8 },
+  detailLine: { borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  detailCopy: { flex: 1 },
+  detailLabel: { color: C.ink, fontSize: 10, fontWeight: '800', textAlign: 'right' },
+  detailText: { color: C.muted, fontSize: 9, textAlign: 'right', lineHeight: 16, marginTop: 3 },
+  detailAmount: { color: C.navy, fontSize: 10, fontWeight: '800' },
+  sourceNote: { color: C.amber, fontSize: 9, lineHeight: 16, textAlign: 'right', marginTop: 10 },
+  sourceText: { color: '#657384', fontSize: 9, lineHeight: 17, textAlign: 'right', marginTop: 9 },
+  detailFootnote: { color: '#8A96A2', fontSize: 8, lineHeight: 15, textAlign: 'right', marginTop: 12 },
+  treasuryEditor: { gap: 5, paddingBottom: 8 },
+  doneButton: { height: 43, borderRadius: 10, backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
+  doneButtonText: { color: C.white, fontSize: 11, fontWeight: '800' },
 });
