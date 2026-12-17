@@ -230,6 +230,15 @@ function evaluateVariantCore(
         const perceived = Math.max(0, Math.min(base, first.to ?? base) - first.from + 1);
         const fullBracket = first.to === null ? base : first.to - first.from + 1;
         const form = input.documentForm;
+        if (!form) {
+          return {
+            status: 'needs-input',
+            lines,
+            missingInputs: ['documentForm'],
+            warning: 'تحديد شكل العقد (الأصل أو العقد المحرر بدون نسخة) لازم لحساب الحد الأدنى النسبي.',
+            methodUsed: mode,
+          };
+        }
         const multiplier = form === 'brevet' ? 0.5 : 1;
         const perceivedMin = perceived * first.rateBp / 10_000 * multiplier;
         const fullMin = fullBracket * first.rateBp / 10_000 * multiplier;
