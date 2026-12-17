@@ -57,8 +57,8 @@ export const tariffVariants = tariffItems.flatMap((item) =>
     itemCode: item.code,
     itemLabel: item.label_ar,
     displayLabel: item.variants.length > 1
-      ? \`البند \${item.number} — \${variant.label_ar}\`
-      : \`البند \${item.number} — \${item.label_ar}\`,
+      ? `البند ${item.number} — ${variant.label_ar}`
+      : `البند ${item.number} — ${item.label_ar}`,
   }))
 );
 
@@ -116,8 +116,8 @@ function calcBrackets(
     if (!bracket) return null;
     total = (base * bracket.rateBp) / 10_000;
     lines.push({
-      label: bracket.rateText_ar ?? \`نسبة \${bracket.rateBp / 100}%\`,
-      detail: \`تطبيق النسبة على كامل الوعاء \${base.toLocaleString('fr-FR')} دج وفق هذا الاختيار.\`,
+      label: bracket.rateText_ar ?? `نسبة ${bracket.rateBp / 100}%`,
+      detail: `تطبيق النسبة على كامل الوعاء ${base.toLocaleString('fr-FR')} دج وفق هذا الاختيار.`,
       amount: roundDisplay(total),
     });
     return { amount: roundDisplay(total), lines };
@@ -133,8 +133,8 @@ function calcBrackets(
     const part = (portion * bracket.rateBp) / 10_000;
     total += part;
     lines.push({
-      label: bracket.rateText_ar ?? \`نسبة \${bracket.rateBp / 100}%\`,
-      detail: \`الجزء المحتسب \${portion.toLocaleString('fr-FR')} دج × \${bracket.rateBp / 100}%.\`,
+      label: bracket.rateText_ar ?? `نسبة ${bracket.rateBp / 100}%`,
+      detail: `الجزء المحتسب ${portion.toLocaleString('fr-FR')} دج × ${bracket.rateBp / 100}%.`,
       amount: roundDisplay(part),
     });
   }
@@ -169,7 +169,7 @@ function evaluateVariantCore(
     return {
       status: 'ready',
       amount,
-      lines: [{ label: 'الرسم الثابت', detail: \`المبلغ الثابت المنصوص عليه في التعريفة: \${amount.toLocaleString('fr-FR')} دج.\`, amount }],
+      lines: [{ label: 'الرسم الثابت', detail: `المبلغ الثابت المنصوص عليه في التعريفة: ${amount.toLocaleString('fr-FR')} دج.`, amount }],
     };
   }
 
@@ -191,8 +191,8 @@ function evaluateVariantCore(
       status: 'ready',
       amount: roundDisplay(finalAmount),
       lines: [
-        { label: 'وحدات العمل', detail: \`\${units} وحدة × \${(calc.amountPerUnit ?? 0).toLocaleString('fr-FR')} دج.\`, amount: roundDisplay(amount) },
-        ...(minimum > amount ? [{ label: 'الحد الأدنى', detail: \`تطبيق الحد الأدنى الصريح \${minimum.toLocaleString('fr-FR')} دج.\`, amount: minimum }] : []),
+        { label: 'وحدات العمل', detail: `${units} وحدة × ${(calc.amountPerUnit ?? 0).toLocaleString('fr-FR')} دج.`, amount: roundDisplay(amount) },
+        ...(minimum > amount ? [{ label: 'الحد الأدنى', detail: `تطبيق الحد الأدنى الصريح ${minimum.toLocaleString('fr-FR')} دج.`, amount: minimum }] : []),
       ],
     };
   }
@@ -249,8 +249,8 @@ function evaluateVariantCore(
             amount,
             lines,
             choices: [
-              { id: 'perceived_slice', label: \`الجزء الواقع في الشريحة الأولى — حد أدنى \${roundDisplay(perceivedMin).toLocaleString('fr-FR')} دج\`, amount: roundDisplay(perceivedMin) },
-              { id: 'full_first_bracket', label: \`الشريحة الأولى كاملة — حد أدنى \${roundDisplay(fullMin).toLocaleString('fr-FR')} دج\`, amount: roundDisplay(fullMin) },
+              { id: 'perceived_slice', label: `الجزء الواقع في الشريحة الأولى — حد أدنى ${roundDisplay(perceivedMin).toLocaleString('fr-FR')} دج`, amount: roundDisplay(perceivedMin) },
+              { id: 'full_first_bracket', label: `الشريحة الأولى كاملة — حد أدنى ${roundDisplay(fullMin).toLocaleString('fr-FR')} دج`, amount: roundDisplay(fullMin) },
             ],
             warning: 'صياغة الحد الأدنى النسبي تحتمل طريقتين في ملف المصدر. يجب تحديد الأساس قبل اعتماد الناتج.',
             methodUsed: mode,
@@ -263,8 +263,8 @@ function evaluateVariantCore(
       }
     }
     const actDetail = registrationValue > actValue
-      ? \`وعاء الحساب هو قيمة التسجيل الأعلى: \${base.toLocaleString('fr-FR')} دج (المادة 2).\`
-      : \`وعاء الحساب هو قيمة العقد: \${base.toLocaleString('fr-FR')} دج.\`;
+      ? `وعاء الحساب هو قيمة التسجيل الأعلى: ${base.toLocaleString('fr-FR')} دج (المادة 2).`
+      : `وعاء الحساب هو قيمة العقد: ${base.toLocaleString('fr-FR')} دج.`;
     lines.unshift({ label: 'وعاء الأتعاب', detail: actDetail, amount: base });
     return {
       status: 'ready',
@@ -285,7 +285,7 @@ function evaluateVariantCore(
     const referencedResult = evaluateVariantCore(referenced, input, nextStack);
     return {
       ...referencedResult,
-      lines: [{ label: 'إحالة التعريفة', detail: \`يُحسب هذا البند بالرجوع إلى البند \${calc.to}.\` }, ...referencedResult.lines],
+      lines: [{ label: 'إحالة التعريفة', detail: `يُحسب هذا البند بالرجوع إلى البند ${calc.to}.` }, ...referencedResult.lines],
     };
   }
 
