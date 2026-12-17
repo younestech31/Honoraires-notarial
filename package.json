@@ -12,7 +12,7 @@
     "build:android:aab": "npx eas-cli build --platform android --profile production",
     "doctor": "npx expo-doctor@latest",
     "typecheck": "tsc --noEmit",
-    "verify": "npm run typecheck && npm run test && npx expo export --platform android --output-dir dist",
+    "verify": "npm run typecheck && npm run test && npx expo-doctor@latest && npx expo export --platform android --output-dir dist",
     "test": "vitest run"
   },
   "dependencies": {
