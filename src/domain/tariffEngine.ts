@@ -96,6 +96,17 @@ export const tariffVariants = tariffItems.flatMap((item) =>
   })
 );
 
+function fixedAmountWithoutDocumentForm(calc: Calc): number | undefined {
+  if (calc.kind !== 'fixed') return undefined;
+  if (calc.amount !== undefined) return calc.amount;
+  const brevet = calc.byForm?.brevet;
+  const minute = calc.byForm?.minute;
+  if (typeof brevet === 'number' && typeof minute === 'number' && brevet === minute) {
+    return brevet;
+  }
+  return undefined;
+}
+
 export type EvaluationInput = {
   actValue?: number;
   registrationRightsValue?: number;
@@ -199,6 +210,7 @@ function evaluateVariantCore(
   }
 
   const calc = variant.calc;
+  const documentFormIndependentAmount = fixedAmountWithoutDocumentForm(calc);
   if (calc.kind === 'not_computable') {
     return {
       status: 'not-computable',
@@ -217,7 +229,11 @@ function evaluateVariantCore(
   const conditionFields = CONDITIONS_ALREADY_SELECTED(variant);
   const missing: string[] = [];
   for (const field of variant.requiredInputs) {
-    if (conditionFields.has(field) || field === 'registrationRightsValue') continue;
+    if (
+      conditionFields.has(field)
+      || field === 'registrationRightsValue'
+      || (field === 'documentForm' && documentFormIndependentAmount !== undefined)
+    ) continue;
     const value = input[field as keyof EvaluationInput];
     if (value === undefined || value === null) missing.push(field);
   }
@@ -227,7 +243,9 @@ function evaluateVariantCore(
 
   if (calc.kind === 'fixed') {
     const form = input.documentForm;
-    const amount = calc.amount ?? (form ? calc.byForm?.[form] : undefined);
+    const amount = calc.amount
+      ?? (form ? calc.byForm?.[form] : undefined)
+      ?? fixedAmountWithoutDocumentForm(calc);
     if (amount === undefined) return { status: 'needs-input', lines: [], missingInputs: ['documentForm'] };
     return {
       status: 'ready',
@@ -371,7 +389,12 @@ export function evaluateTariff(variant: TariffVariant, input: EvaluationInput): 
 
 export function requiredUiInputs(variant: TariffVariant): string[] {
   const conditions = CONDITIONS_ALREADY_SELECTED(variant);
-  return variant.requiredInputs.filter((field) => !conditions.has(field) && field !== 'registrationRightsValue');
+  const documentFormIndependentAmount = fixedAmountWithoutDocumentForm(variant.calc);
+  return variant.requiredInputs.filter((field) =>
+    !conditions.has(field)
+    && field !== 'registrationRightsValue'
+    && !(field === 'documentForm' && documentFormIndependentAmount !== undefined)
+  );
 }
 
 export function findTariffVariant(id: string): TariffVariant | undefined {
