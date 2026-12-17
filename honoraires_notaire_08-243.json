@@ -4513,7 +4513,8 @@
                 "fromInclusive": true,
                 "toInclusive": null,
                 "rateBp": null,
-                "rateText_ar": "0.375 %"
+                "rateText_ar": "0.375 %",
+                "ratePercent": 0.375
               }
             ]
           },
