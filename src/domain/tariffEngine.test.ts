@@ -92,4 +92,17 @@ describe('notarial tariff engine', () => {
     }
   });
 
+  it('explains non-computable inheritance calculations without asking for hidden inputs', () => {
+    const result = evaluateTariff(findTariffVariant('61')!, {});
+    expect(result.status).toBe('not-computable');
+    expect(result.warning).toBeTruthy();
+    expect(result.amount).toBeUndefined();
+  });
+
+  it('does not request an amount before blocking an unsupported composite tariff', () => {
+    const result = evaluateTariff(findTariffVariant('65')!, {});
+    expect(result.status).toBe('not-computable');
+    expect(result.amount).toBeUndefined();
+  });
+
 });
