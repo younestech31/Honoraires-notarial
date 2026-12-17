@@ -160,7 +160,7 @@ export default function App() {
 
   const defaultFiscalBase = Math.max(asNumber(amount) ?? 0, asNumber(registrationBase) ?? 0) || undefined;
   const registrationTaxBase = asNumber(registrationBaseOverride) ?? defaultFiscalBase;
-  const requestedPublicityBase = asNumber(publicityBaseOverride) ?? defaultFiscalBase;
+  const requestedPublicityBase = asNumber(publicityBaseOverride) ?? registrationTaxBase ?? defaultFiscalBase;
   const publicityBaseAdjusted = requestedPublicityBase !== undefined
     && registrationTaxBase !== undefined
     && requestedPublicityBase < registrationTaxBase;
@@ -562,7 +562,7 @@ export default function App() {
             <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>رسوم الطابع</Text><Text style={styles.detailFinancialValue}>{stampValue === undefined ? 'غير مكتمل' : `${formatStampAmount(stampValue)} دج`}</Text></View>
             <Text style={styles.fiscalExplanation}>{stampResult.explanation}</Text>
             <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>مصاريف إضافية (غير الطابع)</Text><Text style={styles.detailFinancialValue}>{asNumber(otherFee) === undefined ? 'غير مضافة' : `${formatDzd(asNumber(otherFee)!)} دج`}</Text></View>
-            <View style={[styles.detailFinancialRow, styles.detailFinancialTotal]}><Text style={styles.detailFinancialTotalLabel}>الإجمالي</Text><Text style={styles.detailFinancialTotalValue}>{calculatedSubtotal === undefined ? 'غير مكتمل' : `${formatDzd(calculatedSubtotal)} دج`}</Text></View>
+            <View style={[styles.detailFinancialRow, styles.detailFinancialTotal]}><Text style={styles.detailFinancialTotalLabel}>الإجمالي</Text><Text style={styles.detailFinancialTotalValue}>{calculatedSubtotal === undefined ? ('جزئي: ' + (partialSubtotal === undefined ? '—' : formatDzd(partialSubtotal)) + ' دج') : `${formatDzd(calculatedSubtotal)} دج`}</Text></View>
           </View>
           <Text style={styles.vatBasisNote}>تقدير TVA هنا محسوب على أتعاب الموثق فقط؛ يجب تصنيف الحقوق والمبالغ المسترجعة والمصاريف وفق طبيعتها قبل اعتماد الوعاء الضريبي النهائي.</Text>
           {!!result?.warning && <View style={styles.warningBox}><Text style={styles.warningText}>{result.warning}</Text></View>}
@@ -764,7 +764,7 @@ const styles = StyleSheet.create({
   keyboardRoot: { flex: 1 },
   screen: { flex: 1, width: '100%', maxWidth: 540, alignSelf: 'center', paddingHorizontal: 17, paddingTop: 5, paddingBottom: 3 },
   screenCompact: { paddingHorizontal: 12, paddingTop: 2 },
-  header: { minHeight: 66, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  header: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   brandMark: { width: 44, height: 44, borderRadius: 14, backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center' },
   brandLetter: { color: C.gold, fontSize: 25, fontWeight: '800' },
@@ -773,9 +773,9 @@ const styles = StyleSheet.create({
   offlinePill: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 20, backgroundColor: '#E7EFEA' },
   offlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.green },
   offlineText: { color: C.green, fontSize: 10, fontWeight: '700' },
-  card: { flex: 1, minHeight: 0, padding: 16, borderRadius: 22, backgroundColor: C.white, borderWidth: 1, borderColor: C.line },
+  card: { flex: 1, minHeight: 0, padding: 13, borderRadius: 22, backgroundColor: C.white, borderWidth: 1, borderColor: C.line },
   cardCompact: { padding: 12 },
-  selectBlock: { marginBottom: 12 },
+  selectBlock: { marginBottom: 8 },
   fieldLabel: { color: '#35485C', fontSize: 12, fontWeight: '700', textAlign: 'right' },
   selectButton: { minHeight: 54, borderWidth: 1, borderColor: '#D7DFE6', borderRadius: 13, paddingHorizontal: 13, marginTop: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9, backgroundColor: '#FBFCFD' },
   selectText: { flex: 1, color: C.ink, textAlign: 'right', fontSize: 14, fontWeight: '700' },
@@ -809,13 +809,17 @@ const styles = StyleSheet.create({
   choiceTextSelected: { color: '#5E4829', fontWeight: '800' },
   warningBox: { padding: 12, borderRadius: 11, backgroundColor: '#FBF5EA', marginVertical: 6 },
   warningText: { color: '#82643B', fontSize: 11, lineHeight: 19, textAlign: 'right' },
-  summaryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, marginBottom: 5 },
+  summaryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 7, marginBottom: 5 },
   summaryTitle: { color: C.ink, fontSize: 14, fontWeight: '800' },
   readyBadge: { backgroundColor: '#E9F1EC', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 12 },
   readyBadgeText: { color: C.green, fontSize: 10, fontWeight: '700' },
   pendingBadge: { backgroundColor: '#F6F0E6', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 12 },
   pendingBadgeText: { color: C.amber, fontSize: 10, fontWeight: '700' },
   feeRows: { flexGrow: 0 },
+  feeGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 7 },
+  feeTile: { width: '48.5%', minHeight: 53, borderWidth: 1, borderColor: '#E8EDF1', borderRadius: 11, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: '#FAFBFC', justifyContent: 'center', gap: 4 },
+  feeTileLabel: { color: '#72808D', textAlign: 'right', fontSize: 10, fontWeight: '700' },
+  feeTileValue: { color: C.navy, textAlign: 'right', fontSize: 12, fontWeight: '900' },
   feeNameBlock: { flex: 1, gap: 2 },
   feeSubName: { color: '#929DA8', fontSize: 10, textAlign: 'right' },
   searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 9 },
@@ -904,8 +908,22 @@ const styles = StyleSheet.create({
   detailFootnote: { color: '#8A96A2', fontSize: 10, lineHeight: 18, textAlign: 'right', marginTop: 14 },
   vatBasisNote: { color: '#7A674B', backgroundColor: '#FBF7EF', borderRadius: 10, paddingHorizontal: 11, paddingVertical: 9, fontSize: 10, lineHeight: 17, textAlign: 'right', marginBottom: 11 },
 
-  treasuryScroll: { maxHeight: '82%' },
-  treasuryEditor: { gap: 10, paddingBottom: 10 },
+  treasuryScroll: { flexGrow: 1, maxHeight: '84%' },
+  treasuryEditor: { gap: 9, paddingBottom: 10 },
+  editorSection: { borderWidth: 1, borderColor: C.line, borderRadius: 13, padding: 11, gap: 8, backgroundColor: '#FCFDFE' },
+  editorSectionTitle: { color: C.navy, fontSize: 13, fontWeight: '900', textAlign: 'right' },
+  notApplicableToggle: { alignSelf: 'flex-start', paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8, backgroundColor: '#F2F5F7' },
+  notApplicableText: { color: C.navy2, fontSize: 10, fontWeight: '700' },
+  paperOptions: { flexDirection: 'row', gap: 6, marginTop: 5 },
+  paperOption: { flex: 1, minHeight: 53, borderRadius: 9, borderWidth: 1, borderColor: C.line, padding: 7, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: '#FBFCFD' },
+  paperOptionSelected: { backgroundColor: '#EEF2F6', borderColor: C.navy2 },
+  paperOptionText: { color: C.navy2, fontSize: 10, fontWeight: '800' },
+  paperOptionRate: { color: C.muted, fontSize: 9 },
+  feeSummaryCompact: { padding: 12, backgroundColor: '#F5F7F9', borderRadius: 11, gap: 5 },
+  feeSummaryTitle: { color: C.navy, fontSize: 12, fontWeight: '900', textAlign: 'right' },
+  feeSummaryLine: { color: C.muted, fontSize: 11, textAlign: 'right' },
+  feeSummaryTotal: { color: C.navy, fontSize: 13, fontWeight: '900', textAlign: 'right', marginTop: 3 },
+  sectionFootnote: { color: C.muted, fontSize: 10, lineHeight: 16, textAlign: 'right' },
   booleanOption: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 7 },
   booleanBox: { width: 18, height: 18, borderRadius: 5, borderWidth: 1, borderColor: '#C7D0D8', alignItems: 'center', justifyContent: 'center' },
   booleanBoxSelected: { backgroundColor: C.navy, borderColor: C.navy },
