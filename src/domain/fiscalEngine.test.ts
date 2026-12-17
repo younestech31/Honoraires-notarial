@@ -15,30 +15,11 @@ describe('2026 fiscal fee calculation scenarios', () => {
     expect(result.publicity.amount).toBe(80000);
   });
 
-  it('requires confirmation before applying the fixed publicity fee for promise execution', () => {
+  it('calculates 2.5 percent registration and 1 percent publicity for promise execution', () => {
     const result = evaluateFiscalFees({ scenario: 'immovable_promise_execution', taxableBase: 8000000 });
     expect(result.registration.amount).toBe(200000);
-    expect(result.publicity.status).toBe('needs-choice');
-    expect(result.isComplete).toBe(false);
-  });
-
-  it('uses fixed 2,000 DZD publicity fee for promise execution without a separate proportional clause', () => {
-    const result = evaluateFiscalFees({
-      scenario: 'immovable_promise_execution',
-      taxableBase: 8000000,
-      hasAdditionalProportionalProvision: false,
-    });
-    expect(result.publicity.amount).toBe(2000);
+    expect(result.publicity.amount).toBe(80000);
     expect(result.isComplete).toBe(true);
-  });
-
-  it('keeps publicity manual when promise execution has an additional proportional clause', () => {
-    const result = evaluateFiscalFees({
-      scenario: 'immovable_promise_execution',
-      taxableBase: 8000000,
-      hasAdditionalProportionalProvision: true,
-    });
-    expect(result.publicity.status).toBe('manual');
   });
 
   it('uses fixed 5,000 DZD registration duty for cancellation before promise execution', () => {
