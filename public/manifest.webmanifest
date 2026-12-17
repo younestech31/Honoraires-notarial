@@ -1,0 +1,11 @@
+{
+  "name": "حاسبة الموثق",
+  "short_name": "حاسبة الموثق",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f6f8",
+  "theme_color": "#14283f",
+  "icons": []
+}
