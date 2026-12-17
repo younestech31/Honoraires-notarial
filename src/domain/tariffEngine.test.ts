@@ -22,7 +22,7 @@ describe('notarial tariff engine', () => {
     expect(result.status).toBe('needs-choice');
   });
   it('calculates the cumulative sale scenario transparently', () => {
-    const result = evaluateTariff(findTariffVariant('76A')!, { actValue: 1500000, bracketMode: 'cumulative' });
+    const result = evaluateTariff(findTariffVariant('76A')!, { actValue: 1500000, bracketMode: 'cumulative', documentForm: 'minute' });
     expect(result.status).toBe('ready');
     expect(result.amount).toBe(30000);
     expect(result.methodUsed).toBe('cumulative');
@@ -33,7 +33,7 @@ describe('notarial tariff engine', () => {
     expect(result.amount).toBe(6000);
   });
   it('does not silently choose an ambiguous proportional minimum', () => {
-    const result = evaluateTariff(findTariffVariant('63')!, { actValue: 100000, bracketMode: 'whole_by_range' });
+    const result = evaluateTariff(findTariffVariant('76A')!, { actValue: 100000, bracketMode: 'cumulative', documentForm: 'minute' });
     expect(result.status).toBe('needs-choice');
   });
 });
