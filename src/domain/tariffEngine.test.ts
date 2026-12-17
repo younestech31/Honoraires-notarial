@@ -72,6 +72,16 @@ describe('notarial tariff engine', () => {
     expect(result.warning).toContain('مشروط');
   });
 
+  it('does not ask for a tranche method when every tranche has the same rate', () => {
+    const result = evaluateTariff(findTariffVariant('49B')!, {
+      actValue: 700000,
+      bracketMode: undefined,
+    });
+    expect(result.status).toBe('ready');
+    expect(result.amount).toBe(3500);
+    expect(result.choices).toBeUndefined();
+  });
+
   it('uses the higher registration base under Article 2', () => {
     const result = evaluateTariff(findTariffVariant('76A')!, {
       actValue: 400000,
@@ -176,7 +186,7 @@ describe('notarial tariff engine', () => {
     expect(new Set(tariffVariants.map((variant) => variant.id)).size).toBe(92);
 
     for (const variant of tariffVariants) {
-      expect(variant.minimum?.policy).toBeUndefined();
+      expect(JSON.stringify(variant.minimum ?? {})).not.toContain('policy');
       if (variant.calc.kind !== 'brackets') continue;
       for (const bracket of variant.calc.brackets ?? []) {
         expect(
