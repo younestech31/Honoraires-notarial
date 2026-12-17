@@ -177,9 +177,11 @@ export default function App() {
   const treasuryEntered = manualTotal > 0;
   const totalDescription = !ready
     ? 'أدخل المعطيات المطلوبة أولاً'
-    : treasuryEntered
-      ? 'يتضمن الرسوم التي أدخلتها يدوياً'
-      : 'لا يشمل بعد حقوق الخزينة غير المدخلة';
+    : result?.warning
+      ? 'نتيجة مشروطة بطريقة الحساب المختارة'
+      : treasuryEntered
+        ? 'يتضمن الرسوم التي أدخلتها يدوياً'
+        : 'لا يشمل بعد حقوق الخزينة غير المدخلة';
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -278,11 +280,20 @@ export default function App() {
                 {result?.status === 'needs-input' && result.warning && (
                   <View style={styles.warningBox}><Text style={styles.warningText}>{result.warning}</Text></View>
                 )}
+                {result?.status === 'ready' && result.warning && (
+                  <View style={styles.warningBox}>
+                    <Text style={styles.warningText}>هذه النتيجة مشروطة بطريقة الحساب التي اخترتها. راجع التفاصيل قبل اعتمادها.</Text>
+                  </View>
+                )}
 
                 <View style={styles.summaryHeader}>
                   <Text style={styles.summaryTitle}>ملخص المبلغ</Text>
                   {ready
-                    ? <View style={styles.readyBadge}><Text style={styles.readyBadgeText}>تم الحساب</Text></View>
+                    ? <View style={result?.warning ? styles.pendingBadge : styles.readyBadge}>
+                        <Text style={result?.warning ? styles.pendingBadgeText : styles.readyBadgeText}>
+                          {result?.warning ? 'نتيجة مشروطة' : 'تم الحساب'}
+                        </Text>
+                      </View>
                     : <View style={styles.pendingBadge}><Text style={styles.pendingBadgeText}>يتطلب استكمالاً</Text></View>}
                 </View>
                 <View style={styles.feeRows}>
