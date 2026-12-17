@@ -270,9 +270,16 @@ export default function App() {
     setBracketMode(undefined);
     setRegistrationFee('');
     setPublicityFee('');
+    setRegistrationNotApplicable(false);
+    setPublicityNotApplicable(false);
     setStampFee('');
     setOtherFee('');
     setFiscalScenario('manual');
+    setStampScenario('manual');
+    setStampSheets('');
+    setStampPaper('normal');
+    setStampReduction(false);
+    setReceiptAmount('');
     setRegistrationBaseOverride('');
     setPublicityBaseOverride('');
     setLeaseDuration('');
@@ -443,27 +450,30 @@ export default function App() {
                         </Text>
                       </View>
                     </View>
-                    <View style={styles.feeRows}>
-                      <View style={styles.feeRow}>
-                        <View style={styles.feeNameBlock}>
-                          <Text style={styles.feeName}>أتعاب الموثق</Text>
-                          <Text style={styles.feeSubName}>قبل الرسم على القيمة المضافة</Text>
-                        </View>
-                        <Text style={styles.feeValue}>{notaryFee === undefined ? '—' : `${formatDzd(notaryFee)} دج`}</Text>
+                    <View style={styles.feeGrid}>
+                      <View style={styles.feeTile}>
+                        <Text style={styles.feeTileLabel}>أتعاب الموثق</Text>
+                        <Text style={styles.feeTileValue}>{formatDzd(notaryFee ?? 0)} دج</Text>
                       </View>
-                      <View style={styles.feeRow}>
-                        <View style={styles.feeNameBlock}>
-                          <Text style={styles.feeName}>الرسم على القيمة المضافة</Text>
-                          <Text style={styles.feeSubName}>TVA · 19%</Text>
-                        </View>
-                        <Text style={styles.feeValue}>{vat === undefined ? '—' : `${formatDzd(vat)} دج`}</Text>
+                      <View style={styles.feeTile}>
+                        <Text style={styles.feeTileLabel}>TVA · 19%</Text>
+                        <Text style={styles.feeTileValue}>{vat === undefined ? '—' : `${formatDzd(vat)} دج`}</Text>
                       </View>
-                      <Pressable onPress={() => setSheet('treasury')} style={styles.feeRow}>
-                        <View style={styles.feeNameBlock}>
-                          <Text style={styles.feeName}>حقوق التسجيل والإشهار والمصاريف</Text>
-                          <Text style={styles.feeSubName}>اضغط لتعديل الرسوم الإضافية</Text>
-                        </View>
-                        <Text style={styles.feeValue}>{additionalFeesLabel}</Text>
+                      <Pressable onPress={() => setSheet('treasury')} style={styles.feeTile}>
+                        <Text style={styles.feeTileLabel}>حقوق التسجيل</Text>
+                        <Text style={styles.feeTileValue}>{registrationLabel}</Text>
+                      </Pressable>
+                      <Pressable onPress={() => setSheet('treasury')} style={styles.feeTile}>
+                        <Text style={styles.feeTileLabel}>الإشهار العقاري</Text>
+                        <Text style={styles.feeTileValue}>{publicityLabel}</Text>
+                      </Pressable>
+                      <Pressable onPress={() => setSheet('treasury')} style={styles.feeTile}>
+                        <Text style={styles.feeTileLabel}>رسوم الطابع</Text>
+                        <Text style={styles.feeTileValue}>{stampLabel}</Text>
+                      </Pressable>
+                      <Pressable onPress={() => setSheet('treasury')} style={styles.feeTile}>
+                        <Text style={styles.feeTileLabel}>مصاريف إضافية</Text>
+                        <Text style={styles.feeTileValue}>{otherExpensesLabel}</Text>
                       </Pressable>
                     </View>
                   </>
@@ -488,20 +498,20 @@ export default function App() {
             <View style={styles.bottomArea}>
               <View style={styles.totalPanel}>
                 <View style={styles.totalCopy}>
-                  <Text style={styles.totalLabel}>{ready ? 'المجموع الحالي' : 'الإجمالي'}</Text>
+                  <Text style={styles.totalLabel}>{missingFiscalInput || missingStampInput ? 'المجموع الجزئي' : ready ? 'المجموع الحالي' : 'الإجمالي'}</Text>
                   <Text style={styles.totalHint}>{totalDescription}</Text>
                 </View>
-                <Text style={styles.totalValue}>{calculatedSubtotal === undefined ? '—' : formatDzd(calculatedSubtotal)} <Text style={styles.totalCurrency}>دج</Text></Text>
+                <Text style={styles.totalValue}>{(calculatedSubtotal ?? partialSubtotal) === undefined ? '—' : formatDzd(calculatedSubtotal ?? partialSubtotal!)} <Text style={styles.totalCurrency}>دج</Text></Text>
               </View>
               <View style={styles.actions}>
                 <Pressable
                   onPress={() => setSheet('treasury')}
                   disabled={!variant}
                   accessibilityRole="button"
-                  accessibilityLabel="إضافة رسوم التسجيل والإشهار والطابع والمصاريف"
+                  accessibilityLabel="تفصيل حقوق التسجيل والإشهار والطابع والمصاريف الإضافية"
                   style={[styles.treasuryButton, !variant && styles.disabledButton]}
                 >
-                  <Text style={styles.buttonIcon}>＋</Text><Text style={styles.treasuryButtonText}>الرسوم الإضافية</Text>
+                  <Text style={styles.buttonIcon}>＋</Text><Text style={styles.treasuryButtonText}>تفصيل الرسوم</Text>
                 </Pressable>
                 <Pressable onPress={() => setSheet('details')} disabled={!variant} accessibilityRole="button" style={[styles.detailsButton, !variant && styles.disabledButton]}>
                   <Text style={styles.detailsButtonText}>التفاصيل</Text>
@@ -549,8 +559,9 @@ export default function App() {
             <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>TVA · 19%</Text><Text style={styles.detailFinancialValue}>{vat === undefined ? '—' : `${formatDzd(vat)} دج`}</Text></View>
             <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>حقوق التسجيل</Text><Text style={styles.detailFinancialValue}>{fiscalLineText(fiscalResult.registration.status, registrationValue, 'غير مدخلة')}</Text></View>
             <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>الإشهار العقاري</Text><Text style={styles.detailFinancialValue}>{fiscalLineText(fiscalResult.publicity.status, publicityValue, 'غير مدخل')}</Text></View>
-            <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>رسوم الطابع</Text><Text style={styles.detailFinancialValue}>{asNumber(stampFee) === undefined ? 'غير مدخلة' : `${formatDzd(asNumber(stampFee)!)} دج`}</Text></View>
-            <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>مصاريف أخرى</Text><Text style={styles.detailFinancialValue}>{asNumber(otherFee) === undefined ? 'غير مدخلة' : `${formatDzd(asNumber(otherFee)!)} دج`}</Text></View>
+            <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>رسوم الطابع</Text><Text style={styles.detailFinancialValue}>{stampValue === undefined ? 'غير مكتمل' : `${formatStampAmount(stampValue)} دج`}</Text></View>
+            <Text style={styles.fiscalExplanation}>{stampResult.explanation}</Text>
+            <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>مصاريف إضافية (غير الطابع)</Text><Text style={styles.detailFinancialValue}>{asNumber(otherFee) === undefined ? 'غير مضافة' : `${formatDzd(asNumber(otherFee)!)} دج`}</Text></View>
             <View style={[styles.detailFinancialRow, styles.detailFinancialTotal]}><Text style={styles.detailFinancialTotalLabel}>الإجمالي</Text><Text style={styles.detailFinancialTotalValue}>{calculatedSubtotal === undefined ? 'غير مكتمل' : `${formatDzd(calculatedSubtotal)} دج`}</Text></View>
           </View>
           <Text style={styles.vatBasisNote}>تقدير TVA هنا محسوب على أتعاب الموثق فقط؛ يجب تصنيف الحقوق والمبالغ المسترجعة والمصاريف وفق طبيعتها قبل اعتماد الوعاء الضريبي النهائي.</Text>
