@@ -1,8 +1,6 @@
 name: Android APK build
 on:
   workflow_dispatch:
-  push:
-    branches: [work/mobile-calculator-v1]
 jobs:
   android-apk:
     runs-on: ubuntu-latest
