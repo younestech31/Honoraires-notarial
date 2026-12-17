@@ -56,10 +56,6 @@ const SHEET_RATE: Record<StampPaper, number> = {
   half_normal: 30,
 };
 
-function isValidPositiveInteger(value: number | undefined): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
-}
-
 function isValidNonNegativeInteger(value: number | undefined): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
