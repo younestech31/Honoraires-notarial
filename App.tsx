@@ -183,10 +183,12 @@ export default function App() {
     ijaraMuntahiaBitamlik: ijaraMuntahia,
   }), [fiscalScenario, registrationTaxBase, publicityTaxBase, leaseDuration, ijaraMuntahia]);
 
-  const registrationValue = fiscalResult.registration.amount
-    ?? (registrationNotApplicable ? 0 : asNumber(registrationFee));
-  const publicityValue = fiscalResult.publicity.amount
-    ?? (publicityNotApplicable ? 0 : asNumber(publicityFee));
+  const registrationValue = registrationNotApplicable
+    ? 0
+    : fiscalResult.registration.amount ?? asNumber(registrationFee);
+  const publicityValue = publicityNotApplicable
+    ? 0
+    : fiscalResult.publicity.amount ?? asNumber(publicityFee);
 
   const stampResult = useMemo(() => evaluateStamp({
     scenario: stampScenario,
@@ -210,7 +212,7 @@ export default function App() {
     || publicityValue !== undefined;
   const stampComplete = stampResult.status === 'calculated'
     || stampResult.status === 'not-applicable'
-    || stampValue !== undefined;
+    || stampValueWithoutRegister !== undefined;
   const missingFiscalInput = !registrationComplete || !publicityComplete;
   const missingStampInput = !stampComplete;
 
@@ -322,11 +324,17 @@ export default function App() {
         ? 'راجع طريقة الأتعاب قبل الاعتماد'
         : 'يشمل الأتعاب والحقوق والرسوم والمصاريف المدخلة';
 
-  const registrationLabel = registrationValue === undefined ? 'غير مكتمل' : String(formatDzd(registrationValue)) + ' دج';
-  const publicityLabel = publicityValue === undefined ? 'غير مكتمل' : String(formatDzd(publicityValue)) + ' دج';
-  const stampLabel = stampValue === undefined
-    ? (stampResult.status === 'needs-input' ? 'أكمل البيانات' : stampResult.status === 'manual' ? 'إدخال يدوي' : '—')
-    : String(formatStampAmount(stampValue)) + ' دج';
+  const registrationLabel = registrationNotApplicable
+    ? 'لا ينطبق · 0 دج'
+    : registrationValue === undefined ? 'غير مكتمل' : String(formatDzd(registrationValue)) + ' دج';
+  const publicityLabel = publicityNotApplicable
+    ? 'لا ينطبق · 0 دج'
+    : publicityValue === undefined ? 'غير مكتمل' : String(formatDzd(publicityValue)) + ' دج';
+  const stampLabel = stampValueWithoutRegister === undefined && notarialRegisterStamp
+    ? '30 دج للسجل الخاص + استكمال'
+    : stampValue === undefined
+      ? (stampResult.status === 'needs-input' ? 'أكمل البيانات' : stampResult.status === 'manual' ? 'إدخال يدوي' : '—')
+      : String(formatStampAmount(stampValue)) + ' دج';
   const otherExpensesLabel = asNumber(otherFee) === undefined ? 'غير مضافة' : String(formatDzd(asNumber(otherFee)!)) + ' دج';
 
   const changeFiscalScenario = (next: FiscalScenario) => {
@@ -613,16 +621,12 @@ export default function App() {
                 placeholder={'افتراضياً: ' + String(formatFiscalAmount(defaultFiscalBase ?? 0)) + ' دج'}
               />
             )}
-            {(fiscalScenario === 'manual' || fiscalResult.registration.status === 'manual') && (
-              <>
-                {!registrationNotApplicable && (
-                  <FieldInput label="مبلغ حق التسجيل بعد التصفية" value={registrationFee} onChange={setRegistrationFee} placeholder="أدخل المبلغ بالدينار" />
-                )}
-                <Pressable onPress={toggleRegistrationNotApplicable} style={styles.notApplicableToggle}>
-                  <Text style={styles.notApplicableText}>{registrationNotApplicable ? '✓ حق التسجيل لا ينطبق' : 'تحديد أن حق التسجيل لا ينطبق'}</Text>
-                </Pressable>
-              </>
+            {(fiscalScenario === 'manual' || fiscalResult.registration.status === 'manual') && !registrationNotApplicable && (
+              <FieldInput label="مبلغ حق التسجيل بعد التصفية" value={registrationFee} onChange={setRegistrationFee} placeholder="أدخل المبلغ بالدينار" />
             )}
+            <Pressable onPress={toggleRegistrationNotApplicable} style={styles.notApplicableToggle}>
+              <Text style={styles.notApplicableText}>{registrationNotApplicable ? '✓ حق التسجيل لا ينطبق' : 'تحديد إعفاء/عدم استحقاق حق التسجيل'}</Text>
+            </Pressable>
             <View style={styles.fiscalPreviewRow}>
               <Text style={styles.fiscalPreviewLabel}>حق التسجيل</Text>
               <Text style={styles.fiscalPreviewValue}>{registrationLabel}</Text>
@@ -644,16 +648,12 @@ export default function App() {
                 <Text style={styles.warningText}>تم اعتماد وعاء الإشهار بما لا يقل عن وعاء حقوق التسجيل، وفق القاعدة القانونية لحد الوعاء الأدنى.</Text>
               </View>
             )}
-            {(fiscalScenario === 'manual' || fiscalResult.publicity.status === 'manual') && (
-              <>
-                {!publicityNotApplicable && (
-                  <FieldInput label="مبلغ الإشهار بعد التصفية" value={publicityFee} onChange={setPublicityFee} placeholder="أدخل المبلغ بالدينار" />
-                )}
-                <Pressable onPress={togglePublicityNotApplicable} style={styles.notApplicableToggle}>
-                  <Text style={styles.notApplicableText}>{publicityNotApplicable ? '✓ الإشهار العقاري لا ينطبق' : 'تحديد أن الإشهار العقاري لا ينطبق'}</Text>
-                </Pressable>
-              </>
+            {(fiscalScenario === 'manual' || fiscalResult.publicity.status === 'manual') && !publicityNotApplicable && (
+              <FieldInput label="مبلغ الإشهار بعد التصفية" value={publicityFee} onChange={setPublicityFee} placeholder="أدخل المبلغ بالدينار" />
             )}
+            <Pressable onPress={togglePublicityNotApplicable} style={styles.notApplicableToggle}>
+              <Text style={styles.notApplicableText}>{publicityNotApplicable ? '✓ الإشهار العقاري لا ينطبق' : 'تحديد إعفاء/عدم استحقاق الإشهار العقاري'}</Text>
+            </Pressable>
             {fiscalScenario === 'immovable_lease' && (
               <>
                 <FieldInput label="مدة الإيجار بالسنوات" value={leaseDuration} onChange={setLeaseDuration} placeholder="عدد السنوات" />
