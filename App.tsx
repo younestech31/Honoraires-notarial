@@ -284,10 +284,17 @@ export default function App() {
           <View style={[styles.card, compact && styles.cardCompact]}>
             <View style={styles.selectBlock}>
               <Text style={styles.fieldLabel}>العملية التوثيقية</Text>
-              <Pressable onPress={() => { Keyboard.dismiss(); setSheet('picker'); }} style={styles.selectButton}>
-                <Text numberOfLines={2} style={[styles.selectText, !variant && styles.placeholderText]}>
-                  {variant ? variant.displayLabel : 'اختر العملية من التعريفة'}
-                </Text>
+              <Pressable onPress={() => { Keyboard.dismiss(); setSheet('picker'); }} accessibilityRole="button" style={styles.selectButton}>
+                <View style={styles.selectedOperationCopy}>
+                  <Text numberOfLines={1} style={[styles.selectText, !variant && styles.placeholderText]}>
+                    {variant ? variant.itemLabel : 'اختر العملية من التعريفة'}
+                  </Text>
+                  {!!variant && (
+                    <Text numberOfLines={1} style={styles.selectedOperationMeta}>
+                      البند {variant.itemNumber} · {variant.label_ar !== variant.itemLabel ? variant.label_ar : variant.id}
+                    </Text>
+                  )}
+                </View>
                 <Text style={styles.chevron}>⌄</Text>
               </Pressable>
             </View>
@@ -368,39 +375,46 @@ export default function App() {
                   </View>
                 )}
 
-                <View style={styles.summaryHeader}>
-                  <Text style={styles.summaryTitle}>ملخص المبلغ</Text>
-                  {ready
-                    ? <View style={result?.warning ? styles.pendingBadge : styles.readyBadge}>
+                {ready ? (
+                  <>
+                    <View style={styles.summaryHeader}>
+                      <Text style={styles.summaryTitle}>ملخص المبلغ</Text>
+                      <View style={result?.warning ? styles.pendingBadge : styles.readyBadge}>
                         <Text style={result?.warning ? styles.pendingBadgeText : styles.readyBadgeText}>
                           {result?.warning ? 'نتيجة مشروطة' : 'تم الحساب'}
                         </Text>
                       </View>
-                    : <View style={styles.pendingBadge}><Text style={styles.pendingBadgeText}>يتطلب استكمالاً</Text></View>}
-                </View>
-                <View style={styles.feeRows}>
-                  <View style={styles.feeRow}>
-                    <View style={styles.feeNameBlock}>
-                      <Text style={styles.feeName}>أتعاب الموثق</Text>
-                      <Text style={styles.feeSubName}>قبل الرسم على القيمة المضافة</Text>
                     </View>
-                    <Text style={styles.feeValue}>{notaryFee === undefined ? '—' : `${formatDzd(notaryFee)} دج`}</Text>
+                    <View style={styles.feeRows}>
+                      <View style={styles.feeRow}>
+                        <View style={styles.feeNameBlock}>
+                          <Text style={styles.feeName}>أتعاب الموثق</Text>
+                          <Text style={styles.feeSubName}>قبل الرسم على القيمة المضافة</Text>
+                        </View>
+                        <Text style={styles.feeValue}>{notaryFee === undefined ? '—' : `${formatDzd(notaryFee)} دج`}</Text>
+                      </View>
+                      <View style={styles.feeRow}>
+                        <View style={styles.feeNameBlock}>
+                          <Text style={styles.feeName}>الرسم على القيمة المضافة</Text>
+                          <Text style={styles.feeSubName}>TVA · 19%</Text>
+                        </View>
+                        <Text style={styles.feeValue}>{vat === undefined ? '—' : `${formatDzd(vat)} دج`}</Text>
+                      </View>
+                      <Pressable onPress={() => setSheet('treasury')} style={styles.feeRow}>
+                        <View style={styles.feeNameBlock}>
+                          <Text style={styles.feeName}>حقوق التسجيل والإشهار والمصاريف</Text>
+                          <Text style={styles.feeSubName}>اضغط لتعديل الرسوم الإضافية</Text>
+                        </View>
+                        <Text style={styles.feeValue}>{additionalFeesLabel}</Text>
+                      </Pressable>
+                    </View>
+                  </>
+                ) : (
+                  <View style={styles.calculationPending}>
+                    <Text style={styles.calculationPendingTitle}>المبلغ بانتظار اكتمال البيانات</Text>
+                    <Text style={styles.calculationPendingHint}>أدخل المطلوب أعلاه، وستظهر الأتعاب والرسوم هنا.</Text>
                   </View>
-                  <View style={styles.feeRow}>
-                    <View style={styles.feeNameBlock}>
-                      <Text style={styles.feeName}>الرسم على القيمة المضافة</Text>
-                      <Text style={styles.feeSubName}>TVA · 19%</Text>
-                    </View>
-                    <Text style={styles.feeValue}>{vat === undefined ? '—' : `${formatDzd(vat)} دج`}</Text>
-                  </View>
-                  <Pressable onPress={() => setSheet('treasury')} style={styles.feeRow}>
-                    <View style={styles.feeNameBlock}>
-                      <Text style={styles.feeName}>حقوق التسجيل والإشهار والمصاريف</Text>
-                      <Text style={styles.feeSubName}>اضغط لتعديل الرسوم الإضافية</Text>
-                    </View>
-                    <Text style={styles.feeValue}>{additionalFeesLabel}</Text>
-                  </Pressable>
-                </View>
+                )}
               </>
             )}
 
@@ -604,6 +618,12 @@ const styles = StyleSheet.create({
   fieldLabel: { color: '#35485C', fontSize: 12, fontWeight: '700', textAlign: 'right' },
   selectButton: { minHeight: 54, borderWidth: 1, borderColor: '#D7DFE6', borderRadius: 13, paddingHorizontal: 13, marginTop: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9, backgroundColor: '#FBFCFD' },
   selectText: { flex: 1, color: C.ink, textAlign: 'right', fontSize: 14, fontWeight: '700' },
+  selectedOperationCopy: { flex: 1, gap: 4 },
+  selectedOperationMeta: { color: C.muted, fontSize: 10, textAlign: 'right' },
+  calculationPending: { borderRadius: 12, backgroundColor: '#F7F9FA', paddingHorizontal: 13, paddingVertical: 12, marginTop: 8 },
+  calculationPendingTitle: { color: C.navy2, fontSize: 12, fontWeight: '800', textAlign: 'right' },
+  calculationPendingHint: { color: C.muted, fontSize: 10, lineHeight: 16, textAlign: 'right', marginTop: 3 },
+
   placeholderText: { color: '#A0AAB4', fontWeight: '500' },
   chevron: { color: '#82909D', fontSize: 21, marginTop: -6 },
   inputGroup: { marginBottom: 10 },
@@ -637,7 +657,7 @@ const styles = StyleSheet.create({
   pendingBadgeText: { color: C.amber, fontSize: 10, fontWeight: '700' },
   feeRows: { flexGrow: 0 },
   feeNameBlock: { flex: 1, gap: 2 },
-  feeSubName: { color: '#929DA8', fontSize: 9, textAlign: 'right' },
+  feeSubName: { color: '#929DA8', fontSize: 10, textAlign: 'right' },
   searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 9 },
   clearSearch: { width: 42, height: 42, borderRadius: 11, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' },
   clearSearchText: { color: C.muted, fontSize: 24, lineHeight: 27 },
@@ -690,9 +710,9 @@ const styles = StyleSheet.create({
   resetIcon: { color: '#657587', fontSize: 12, fontWeight: '700' },
   disabledButton: { opacity: 0.35 },
   footer: { height: 28, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
-  footerMark: { color: '#A0AAB4', fontSize: 6 },
-  footerText: { color: '#909BA6', fontSize: 9 },
-  footerVersion: { color: '#AAB2BA', fontSize: 8, marginLeft: 4 },
+  footerMark: { color: '#A0AAB4', fontSize: 8 },
+  footerText: { color: '#909BA6', fontSize: 10 },
+  footerVersion: { color: '#AAB2BA', fontSize: 9, marginLeft: 4 },
   modalBackdrop: { flex: 1, backgroundColor: '#0B1B2BCC', justifyContent: 'flex-end' },
   sheet: { width: '100%', maxHeight: '93%', backgroundColor: C.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 14 },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
@@ -720,15 +740,10 @@ const styles = StyleSheet.create({
   detailText: { color: C.muted, fontSize: 11, textAlign: 'right', lineHeight: 18, marginTop: 4 },
   detailAmount: { color: C.navy, fontSize: 12, fontWeight: '800' },
   sourceNote: { color: C.amber, fontSize: 11, lineHeight: 19, textAlign: 'right', marginTop: 12 },
-  sourceText: { color: '#657384', fontSize: 9, lineHeight: 17, textAlign: 'right', marginTop: 9 },
+
   detailFootnote: { color: '#8A96A2', fontSize: 10, lineHeight: 18, textAlign: 'right', marginTop: 14 },
   treasuryScroll: { maxHeight: '82%' },
   treasuryEditor: { gap: 10, paddingBottom: 10 },
-  fiscalScenarioGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 6, marginBottom: 8 },
-  fiscalScenarioChip: { width: '48%', minHeight: 44, borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 9, justifyContent: 'center', backgroundColor: C.white },
-  fiscalScenarioChipSelected: { borderColor: C.gold, backgroundColor: '#F7F1E6' },
-  fiscalScenarioText: { color: '#5E6D7D', fontSize: 11, textAlign: 'center', fontWeight: '600' },
-  fiscalScenarioTextSelected: { color: C.navy, fontWeight: '800' },
   booleanOption: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32, paddingVertical: 3 },
   booleanBox: { width: 18, height: 18, borderRadius: 5, borderWidth: 1, borderColor: '#C7D0D8', alignItems: 'center', justifyContent: 'center' },
   booleanBoxSelected: { backgroundColor: C.navy, borderColor: C.navy },
