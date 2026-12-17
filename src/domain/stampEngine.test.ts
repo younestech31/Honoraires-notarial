@@ -60,6 +60,11 @@ describe('Algerian stamp-duty calculator', () => {
     expect(calculateProportionalReceiptStamp(100001).amount).toBe(2002);
   });
 
+  it('matches the DGI circular examples for 35,000 DZD and 350,000 DZD', () => {
+    expect(calculateProportionalReceiptStamp(35000).amount).toBe(525);
+    expect(calculateProportionalReceiptStamp(350000).amount).toBe(7000);
+  });
+
   it('applies the five-dinar minimum to a qualifying proportional receipt', () => {
     expect(calculateProportionalReceiptStamp(301).amount).toBe(5);
     expect(calculateProportionalReceiptStamp(500).amount).toBe(5);
