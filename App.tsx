@@ -208,7 +208,6 @@ export default function App() {
     setUnits('');
     setMinutes('');
     setBracketMode(undefined);
-    setMinimumMode(undefined);
     setRegistrationFee('');
     setPublicityFee('');
     setStampFee('');
