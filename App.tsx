@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
-  FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable,
+  FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
   SafeAreaView, StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions
 } from 'react-native';
 import {
   BracketMode, DocumentForm, EvaluationInput, EvaluationResult, MinimumMode,
-  evaluateTariff, formatDzd, requiredUiInputs, tariffAmbiguityCount, tariffVariants
+  evaluateTariff, formatDzd, requiredUiInputs, tariffVariants
 } from './src/domain/tariffEngine';
 
 const C = {
@@ -203,7 +203,7 @@ export default function App() {
             <View style={styles.selectBlock}>
               <Text style={styles.fieldLabel}>العملية التوثيقية</Text>
               <Pressable onPress={() => { Keyboard.dismiss(); setSheet('picker'); }} style={styles.selectButton}>
-                <Text numberOfLines={1} style={[styles.selectText, !variant && styles.placeholderText]}>
+                <Text numberOfLines={2} style={[styles.selectText, !variant && styles.placeholderText]}>
                   {variant ? variant.displayLabel : 'اختر العملية من التعريفة'}
                 </Text>
                 <Text style={styles.chevron}>⌄</Text>
@@ -365,7 +365,7 @@ export default function App() {
       </NativeSheet>
 
       <NativeSheet visible={sheet === 'details'} onClose={() => setSheet(null)} title="تفاصيل الحساب" subtitle="النسب وطريقة الوصول إلى النتيجة">
-        <View style={styles.detailsScroll}>
+        <ScrollView style={styles.detailsScroll} contentContainerStyle={styles.detailsContent} showsVerticalScrollIndicator={false}>
           {!!variant && <Text style={styles.detailOperation}>{variant.displayLabel}</Text>}
           {!!result?.warning && <View style={styles.warningBox}><Text style={styles.warningText}>{result.warning}</Text></View>}
           {!!result?.lines.length && result.lines.map((line, index) => (
@@ -379,7 +379,7 @@ export default function App() {
           ))}
           {!!variant?.note_ar && <Text style={styles.sourceNote}>{variant.note_ar}</Text>}
           <Text style={styles.detailFootnote}>هذه التفاصيل للتعلّم ومراجعة خطوات الحساب. تأكد من صحة مدخلات العملية قبل اعتماد الإجمالي.</Text>
-        </View>
+        </ScrollView>
       </NativeSheet>
 
       <NativeSheet visible={sheet === 'treasury'} onClose={() => setSheet(null)} title="حقوق الخزينة والمصاريف" subtitle="إدخال يدوي مؤقت إلى حين اعتماد قواعد كل عملية">
@@ -414,7 +414,7 @@ const styles = StyleSheet.create({
   cardCompact: { padding: 11 },
   selectBlock: { marginBottom: 10 },
   fieldLabel: { color: '#35485C', fontSize: 11, fontWeight: '700', textAlign: 'right' },
-  selectButton: { minHeight: 43, borderWidth: 1, borderColor: '#DEE4E9', borderRadius: 11, paddingHorizontal: 11, marginTop: 5, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  selectButton: { minHeight: 46, borderWidth: 1, borderColor: '#DEE4E9', borderRadius: 11, paddingHorizontal: 11, marginTop: 5, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   selectText: { flex: 1, color: C.ink, textAlign: 'right', fontSize: 12, fontWeight: '600' },
   placeholderText: { color: '#A0AAB4', fontWeight: '500' },
   chevron: { color: '#82909D', fontSize: 21, marginTop: -6 },
@@ -496,6 +496,7 @@ const styles = StyleSheet.create({
   noResults: { color: C.muted, fontSize: 12, textAlign: 'center', padding: 30 },
   modalFootnote: { color: C.muted, fontSize: 9, textAlign: 'right', paddingTop: 8 },
   detailsScroll: { maxHeight: '82%' },
+  detailsContent: { paddingBottom: 8 },
   detailOperation: { color: C.navy, fontSize: 11, fontWeight: '800', textAlign: 'right', marginBottom: 8 },
   detailLine: { borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   detailCopy: { flex: 1 },
