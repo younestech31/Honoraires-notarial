@@ -25,12 +25,9 @@ const STAMP_SCENARIOS: { id: StampScenario; label: string; hint: string }[] = [
   { id: 'receipt_proportional', label: 'طابع نسبي على سند دفع أو إبراء', hint: 'بحسب مبلغ السند الخاضع' },
   { id: 'receipt_fixed', label: 'طابع مخالصة ثابت', hint: 'لأنواع الإيصالات المحددة قانوناً فقط' },
   { id: 'electronic_receipt', label: 'إيصال دفع إلكتروني', hint: 'معفى من الطابع النسبي في الحالة المنصوص عليها' },
-  { id: 'bank_cash_deposit', label: 'إيصال إيداع نقدي لدى بنك', hint: 'إعفاء محدد وفق المادة 258' },
-  { id: 'cheque_or_bank_transfer', label: 'شيك أو تحويل بنكي/بريدي', hint: 'الإعفاء مشروط باستيفاء البيانات المرجعية' },
-  { id: 'public_accountant_receipt', label: 'مخالصة محاسب عمومي', hint: 'مع مراعاة الاستثناءات القانونية' },
-  { id: 'bank_cash_deposit', label: 'إيصال إيداع نقدي لدى بنك', hint: 'حالة إعفاء محددة في المادة 258' },
-  { id: 'cheque_or_bank_transfer', label: 'شيك أو تحويل بنكي/بريدي', hint: 'الإعفاء مشروط بإثبات البيانات المرجعية المطلوبة' },
-  { id: 'public_accountant_receipt', label: 'مخالصة محاسب عمومي', hint: 'مع مراعاة الاستثناءات الواردة في المادة 102' },
+  { id: 'bank_cash_deposit', label: 'إيصال إيداع نقدي لدى بنك', hint: 'إعفاء محدد وفق المادة 258 رابعاً' },
+  { id: 'cheque_or_bank_transfer', label: 'شيك أو تحويل بنكي/بريدي', hint: 'الإعفاء مشروط باستيفاء بيانات المادة 258' },
+  { id: 'public_accountant_receipt', label: 'مخالصة محاسب عمومي', hint: 'مع مراعاة استثناءات المادة 102' },
   { id: 'manual', label: 'إدخال يدوي', hint: 'عند الحاجة إلى تصفية خاصة' },
   { id: 'not_applicable', label: 'لا ينطبق رسم الطابع', hint: 'تحديد صريح لعدم الاستحقاق' },
 ];
@@ -294,6 +291,7 @@ export default function App() {
     setStampSheets('');
     setStampPaper('normal');
     setStampReduction(false);
+    setNotarialRegisterStamp(false);
     setReceiptAmount('');
     setRegistrationBaseOverride('');
     setPublicityBaseOverride('');
@@ -696,6 +694,11 @@ export default function App() {
                   <View style={[styles.booleanBox, stampReduction && styles.booleanBoxSelected]}>{stampReduction ? <Text style={styles.booleanTick}>✓</Text> : null}</View>
                   <Text style={styles.booleanLabel}>تتوفر شروط التخفيض للنصف وإلغاء الوجه غير المستعمل بإجراء مرخص</Text>
                 </Pressable>
+                <Pressable onPress={() => setNotarialRegisterStamp((value) => !value)} style={styles.booleanOption}>
+                  <View style={[styles.booleanBox, notarialRegisterStamp && styles.booleanBoxSelected]}>{notarialRegisterStamp ? <Text style={styles.booleanTick}>✓</Text> : null}</View>
+                  <Text style={styles.booleanLabel}>العقد التوثيقي غير معفى من التسجيل: طابع السجل الخاص 30 دج وفق المادة 61</Text>
+                </Pressable>
+                <Text style={styles.sectionFootnote}>هذا الرسم ثابت على السجل الخاص، ولا يدخل ضمن عدد أوراق النسخ والمستخرجات.</Text>
 
               </>
             )}
@@ -706,11 +709,6 @@ export default function App() {
             {stampScenario === 'manual' && (
               <FieldInput label="مبلغ الطابع بعد التصفية" value={stampFee} onChange={setStampFee} placeholder="أدخل المبلغ بالدينار" />
             )}
-            <Pressable onPress={() => setNotarialRegisterStamp((value) => !value)} style={styles.booleanOption}>
-              <View style={[styles.booleanBox, notarialRegisterStamp && styles.booleanBoxSelected]}>{notarialRegisterStamp ? <Text style={styles.booleanTick}>✓</Text> : null}</View>
-              <Text style={styles.booleanLabel}>العقد التوثيقي غير معفى من التسجيل: أضف طابع السجل الخاص 30 دج وفق المادة 61</Text>
-            </Pressable>
-            <Text style={styles.sectionFootnote}>طابع السجل الخاص منفصل عن الطابع الحجمي؛ لا تضفه إلى عدد أوراق النسخ والمستخرجات.</Text>
             <View style={styles.fiscalPreviewRow}>
               <Text style={styles.fiscalPreviewLabel}>رسم الطابع</Text>
               <Text style={styles.fiscalPreviewValue}>{stampLabel}</Text>
