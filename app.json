@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "حاسبة الموثق",
+    "slug": "honoraires-notarial",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "honorairesnotarial",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "dz.younestech.honorairesnotarial"
+    },
+    "android": {
+      "package": "dz.younestech.honorairesnotarial",
+      "softwareKeyboardLayoutMode": "pan"
+    },
+    "extra": {},
+    "plugins": []
+  }
+}
