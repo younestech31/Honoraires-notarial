@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateProportionalReceiptStamp, calculateVolumetricStamp, evaluateStamp } from './stampEngine';
+import { calculateProportionalReceiptStamp, calculateVolumetricStamp, calculateNotarialRegisterStamp, evaluateStamp } from './stampEngine';
 
 describe('Algerian stamp-duty calculator', () => {
   it('calculates 80 DZD for each register-paper sheet', () => {
@@ -73,6 +73,36 @@ describe('Algerian stamp-duty calculator', () => {
     const result = evaluateStamp({ scenario: 'receipt_fixed' });
     expect(result.status).toBe('calculated');
     expect(result.amount).toBe(50);
+  });
+
+  it('calculates the fixed 30 DZD special-register stamp for a notarial act subject to registration', () => {
+    const result = calculateNotarialRegisterStamp(true);
+    expect(result.status).toBe('calculated');
+    expect(result.amount).toBe(30);
+  });
+
+  it('does not apply the special-register stamp when the notarial act is exempt from registration', () => {
+    const result = calculateNotarialRegisterStamp(false);
+    expect(result.status).toBe('not-applicable');
+    expect(result.amount).toBe(0);
+  });
+
+  it('recognizes exemptions for qualifying cheques or bank transfers', () => {
+    const result = evaluateStamp({ scenario: 'cheque_or_bank_transfer' });
+    expect(result.status).toBe('not-applicable');
+    expect(result.amount).toBe(0);
+  });
+
+  it('recognizes the exemption for cash deposits made at a bank', () => {
+    const result = evaluateStamp({ scenario: 'bank_cash_deposit' });
+    expect(result.status).toBe('not-applicable');
+    expect(result.amount).toBe(0);
+  });
+
+  it('recognizes public-accountant receipt exemptions', () => {
+    const result = evaluateStamp({ scenario: 'public_accountant_receipt' });
+    expect(result.status).toBe('not-applicable');
+    expect(result.amount).toBe(0);
   });
 
   it('recognizes the electronic-payment receipt exemption from Article 100-I', () => {
