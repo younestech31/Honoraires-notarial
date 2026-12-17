@@ -29,14 +29,20 @@ jobs:
         run: npm install --no-audit --no-fund --legacy-peer-deps
       - name: Generate native Android project
         run: npx expo prebuild --platform android --non-interactive
-      - name: Build installable debug APK
+      - name: Build installable release APK with embedded JavaScript
         run: |
           cd android
-          ./gradlew :app:assembleDebug --no-daemon
+          ./gradlew :app:assembleRelease --no-daemon
+      - name: Verify embedded JavaScript bundle and APK signature
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          unzip -l "$APK" | grep -Eq 'assets/index.android.bundle$'
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$APK"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: honoraires-notarial-android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: honoraires-notarial-android-release
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
