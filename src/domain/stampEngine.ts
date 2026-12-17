@@ -20,6 +20,28 @@ export type StampInput = {
   receiptAmount?: number;
 };
 
+export const NOTARIAL_SPECIAL_REGISTER_STAMP = 30;
+
+/**
+ * Article 61, Code du Timbre: a notarial act that is not exempt from
+ * registration bears a fixed stamp on the special register, at the Article 58
+ * half-normal-sheet rate (30 DZD after Finance Law 2025).
+ */
+export function calculateNotarialRegisterStamp(isSubjectToRegistration: boolean): StampResult {
+  return isSubjectToRegistration
+    ? {
+        status: 'calculated',
+        amount: NOTARIAL_SPECIAL_REGISTER_STAMP,
+        rateLabel: 'مبلغ ثابت على السجل الخاص',
+        explanation: 'طابع ثابت 30 دج على السجل الخاص للعقد التوثيقي غير المعفى من التسجيل، وفق المادة 61 والمادة 58 بعد تعديل 2025.',
+      }
+    : {
+        status: 'not-applicable',
+        amount: 0,
+        explanation: 'لم يتم تفعيل طابع السجل الخاص؛ لا يطبق إلا على العقد التوثيقي غير المعفى من التسجيل.',
+      };
+}
+
 export type StampResult = {
   status: StampStatus;
   amount?: number;
