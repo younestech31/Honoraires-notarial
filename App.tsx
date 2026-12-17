@@ -147,14 +147,12 @@ export default function App() {
     hasAdditionalProportionalProvision,
   }), [fiscalScenario, fiscalBase, leaseDuration, ijaraMuntahia, hasAdditionalProportionalProvision]);
 
-  const registrationValue = fiscalScenario === 'manual' || fiscalResult.registration.status === 'manual'
-    ? asNumber(registrationFee) : fiscalResult.registration.amount;
-  const publicityValue = fiscalScenario === 'manual' || fiscalResult.publicity.status === 'manual'
-    ? asNumber(publicityFee) : fiscalResult.publicity.amount;
+  const registrationValue = fiscalResult.registration.amount ?? asNumber(registrationFee);
+  const publicityValue = fiscalResult.publicity.amount ?? asNumber(publicityFee);
 
   const missingFiscalInput = fiscalScenario !== 'manual' && (
-    ['needs-input', 'needs-choice'].includes(fiscalResult.registration.status)
-    || ['needs-input', 'needs-choice'].includes(fiscalResult.publicity.status)
+    (['needs-input', 'needs-choice'].includes(fiscalResult.registration.status) && registrationValue === undefined)
+    || (['needs-input', 'needs-choice'].includes(fiscalResult.publicity.status) && publicityValue === undefined)
     || (fiscalResult.registration.status === 'manual' && registrationValue === undefined)
     || (fiscalResult.publicity.status === 'manual' && publicityValue === undefined)
   );
@@ -527,11 +525,11 @@ export default function App() {
               <Text style={styles.fiscalPreviewTitle}>الرسوم الناتجة عن السيناريو</Text>
               <View style={styles.fiscalPreviewRow}>
                 <Text style={styles.fiscalPreviewLabel}>حقوق التسجيل</Text>
-                <Text style={styles.fiscalPreviewValue}>{fiscalLineText(fiscalResult.registration.status, fiscalResult.registration.amount, 'إدخال يدوي مطلوب')}</Text>
+                <Text style={styles.fiscalPreviewValue}>{fiscalLineText(fiscalResult.registration.status, registrationValue, 'إدخال يدوي مطلوب')}</Text>
               </View>
               <View style={styles.fiscalPreviewRow}>
                 <Text style={styles.fiscalPreviewLabel}>الإشهار العقاري</Text>
-                <Text style={styles.fiscalPreviewValue}>{fiscalLineText(fiscalResult.publicity.status, fiscalResult.publicity.amount, 'إدخال يدوي مطلوب')}</Text>
+                <Text style={styles.fiscalPreviewValue}>{fiscalLineText(fiscalResult.publicity.status, publicityValue, 'إدخال يدوي مطلوب')}</Text>
               </View>
               <Text style={styles.fiscalExplanation}>{fiscalResult.note}</Text>
               {fiscalResult.registration.status === 'manual' && (
@@ -672,7 +670,24 @@ const styles = StyleSheet.create({
   sourceNote: { color: C.amber, fontSize: 9, lineHeight: 16, textAlign: 'right', marginTop: 10 },
   sourceText: { color: '#657384', fontSize: 9, lineHeight: 17, textAlign: 'right', marginTop: 9 },
   detailFootnote: { color: '#8A96A2', fontSize: 8, lineHeight: 15, textAlign: 'right', marginTop: 12 },
-  treasuryEditor: { gap: 5, paddingBottom: 8 },
+  treasuryScroll: { maxHeight: '82%' },
+  treasuryEditor: { gap: 7, paddingBottom: 8 },
+  fiscalScenarioGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 6, marginBottom: 8 },
+  fiscalScenarioChip: { width: '48%', minHeight: 38, borderWidth: 1, borderColor: C.line, borderRadius: 9, paddingHorizontal: 8, paddingVertical: 7, justifyContent: 'center', backgroundColor: C.white },
+  fiscalScenarioChipSelected: { borderColor: C.gold, backgroundColor: '#F7F1E6' },
+  fiscalScenarioText: { color: '#5E6D7D', fontSize: 9.5, textAlign: 'center', fontWeight: '600' },
+  fiscalScenarioTextSelected: { color: C.navy, fontWeight: '800' },
+  booleanOption: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32, paddingVertical: 3 },
+  booleanBox: { width: 18, height: 18, borderRadius: 5, borderWidth: 1, borderColor: '#C7D0D8', alignItems: 'center', justifyContent: 'center' },
+  booleanBoxSelected: { backgroundColor: C.navy, borderColor: C.navy },
+  booleanTick: { color: C.white, fontSize: 12, fontWeight: '800' },
+  booleanLabel: { color: C.navy2, fontSize: 10, fontWeight: '600' },
+  fiscalPreview: { borderWidth: 1, borderColor: C.line, borderRadius: 11, padding: 10, marginBottom: 6, backgroundColor: C.soft },
+  fiscalPreviewTitle: { color: C.navy, fontSize: 10, fontWeight: '800', marginBottom: 5, textAlign: 'right' },
+  fiscalPreviewRow: { minHeight: 27, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.line },
+  fiscalPreviewLabel: { color: C.muted, fontSize: 9.5 },
+  fiscalPreviewValue: { color: C.ink, fontSize: 9.5, fontWeight: '800' },
+  fiscalExplanation: { color: C.muted, fontSize: 9, lineHeight: 16, textAlign: 'right', marginTop: 7 },
   doneButton: { height: 43, borderRadius: 10, backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
   doneButtonText: { color: C.white, fontSize: 11, fontWeight: '800' },
 });
