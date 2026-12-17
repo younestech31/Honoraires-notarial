@@ -7,37 +7,98 @@ describe('notarial tariff engine', () => {
     expect(result.status).toBe('ready');
     expect(result.amount).toBe(3000);
   });
-  it('does not ask for document form when both tariff amounts are identical', () => {
+
+  it('does not ask for document form when both fixed tariff amounts are identical', () => {
     const variant = findTariffVariant('2A')!;
     const result = evaluateTariff(variant, {});
     expect(result.status).toBe('ready');
     expect(result.amount).toBe(3000);
     expect(requiredUiInputs(variant)).not.toContain('documentForm');
   });
-  it('calculates the explicit marriage minimum', () => {
+
+  it('applies the explicit 1,000 DZD marriage minimum', () => {
     const result = evaluateTariff(findTariffVariant('24')!, { actValue: 50000, registrationRightsValue: 50000 });
     expect(result.status).toBe('ready');
     expect(result.amount).toBe(1000);
   });
-  it('requires an explicit bracket method for ambiguous sale tariffs', () => {
+
+  it('does not invent a generic minimum for a special percentage tariff', () => {
+    const variant = findTariffVariant('76A')!;
+    const result = evaluateTariff(variant, {
+      actValue: 100000,
+      registrationRightsValue: 100000,
+      bracketMode: 'cumulative',
+    });
+    expect(result.status).toBe('ready');
+    expect(result.amount).toBe(3000);
+    expect(result.lines.some((line) => line.label.includes('الحد الأدنى'))).toBe(false);
+    expect(requiredUiInputs(variant)).not.toContain('documentForm');
+  });
+
+  it('does not invent a generic minimum for the 0.75 percent first lease tranche', () => {
+    const result = evaluateTariff(findTariffVariant('66B')!, {
+      actValue: 1000,
+      bracketMode: 'whole_by_range',
+    });
+    expect(result.status).toBe('ready');
+    expect(result.amount).toBe(7.5);
+  });
+
+  it('requires an explicit bracket method when the source does not resolve the interpretation', () => {
     const result = evaluateTariff(findTariffVariant('76A')!, { actValue: 1500000 });
     expect(result.status).toBe('needs-choice');
+    expect(result.choices?.map((choice) => choice.id)).toEqual(['cumulative', 'whole_by_range']);
   });
-  it('calculates the cumulative sale scenario transparently', () => {
-    const result = evaluateTariff(findTariffVariant('76A')!, { actValue: 1500000, bracketMode: 'cumulative' });
+
+  it('calculates the cumulative sale tranches at their exact boundaries', () => {
+    const calculate = (actValue: number) => evaluateTariff(findTariffVariant('76A')!, {
+      actValue,
+      bracketMode: 'cumulative',
+    });
+    expect(calculate(500000).amount).toBe(15000);
+    expect(calculate(500001).amount).toBe(15000.02);
+    expect(calculate(1000000).amount).toBe(25000);
+    expect(calculate(1000001).amount).toBe(25000.01);
+  });
+
+  it('calculates a whole-by-range rate on the full value without silently switching methods', () => {
+    const result = evaluateTariff(findTariffVariant('76A')!, {
+      actValue: 500001,
+      bracketMode: 'whole_by_range',
+    });
     expect(result.status).toBe('ready');
-    expect(result.amount).toBe(30000);
-    expect(result.methodUsed).toBe('cumulative');
+    expect(result.amount).toBe(10000.02);
+    expect(result.methodUsed).toBe('whole_by_range');
+    expect(result.warning).toContain('مشروط');
   });
-  it('counts a partial hour as a full unit for item 75', () => {
-    const result = evaluateTariff(findTariffVariant('75')!, { durationMinutes: 61 });
+
+  it('uses the higher registration base under Article 2', () => {
+    const result = evaluateTariff(findTariffVariant('76A')!, {
+      actValue: 400000,
+      registrationRightsValue: 600000,
+      bracketMode: 'cumulative',
+    });
     expect(result.status).toBe('ready');
-    expect(result.amount).toBe(6000);
+    expect(result.amount).toBe(17000);
+    expect(result.lines[0].detail).toContain('600');
   });
-  it('does not silently choose an ambiguous proportional minimum', () => {
-    const result = evaluateTariff(findTariffVariant('76A')!, { actValue: 100000, bracketMode: 'cumulative' });
-    expect(result.status).toBe('needs-choice');
+
+  it('counts each three-hour document-inspection period as 1,800 DZD', () => {
+    const onePeriod = evaluateTariff(findTariffVariant('22')!, { unitCount: 1 });
+    const twoPeriods = evaluateTariff(findTariffVariant('22')!, { unitCount: 2 });
+    expect(onePeriod.amount).toBe(1800);
+    expect(twoPeriods.amount).toBe(3600);
   });
+
+  it('counts the first work hour in full and later partial hours as full units', () => {
+    const calculate = (durationMinutes: number) => evaluateTariff(findTariffVariant('75')!, { durationMinutes });
+    expect(calculate(1).amount).toBe(3000);
+    expect(calculate(60).amount).toBe(3000);
+    expect(calculate(61).amount).toBe(6000);
+    expect(calculate(120).amount).toBe(6000);
+    expect(calculate(121).amount).toBe(9000);
+  });
+
   it('calculates the exact decimal 0.375 percent rate in item 66B', () => {
     const result = evaluateTariff(findTariffVariant('66B')!, {
       actValue: 1500000,
@@ -56,16 +117,7 @@ describe('notarial tariff engine', () => {
     expect(result.amount).toBe(7500);
   });
 
-  it('applies an equal proportional minimum without asking for an unnecessary choice', () => {
-    const result = evaluateTariff(findTariffVariant('66B')!, {
-      actValue: 750000,
-      bracketMode: 'whole_by_range',
-    });
-    expect(result.status).toBe('ready');
-    expect(result.amount).toBe(3750);
-  });
-
-  it('blocks a bracket with no exact numeric rate instead of returning an invalid amount', () => {
+  it('blocks a bracket with no exact numeric rate', () => {
     const original = findTariffVariant('66B')!;
     const broken = {
       ...original,
@@ -79,11 +131,52 @@ describe('notarial tariff engine', () => {
     expect(result.amount).toBeUndefined();
   });
 
-  it('validates all official tariff entries and their bracket rates', () => {
+  it('blocks a bracket table containing a gap', () => {
+    const original = findTariffVariant('76A')!;
+    const broken = {
+      ...original,
+      calc: {
+        ...original.calc,
+        brackets: [
+          { from: 1, to: 500000, rateBp: 300 },
+          { from: 500002, to: null, rateBp: 200 },
+        ],
+      },
+    };
+    const result = evaluateTariff(broken, { actValue: 600000, bracketMode: 'cumulative' });
+    expect(result.status).toBe('not-computable');
+    expect(result.warning).toContain('فجوة');
+  });
+
+  it('rejects unsafe, fractional, and non-finite money inputs', () => {
+    const variant = findTariffVariant('76A')!;
+    for (const actValue of [100.5, Number.POSITIVE_INFINITY, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
+      const result = evaluateTariff(variant, { actValue, bracketMode: 'cumulative' });
+      expect(result.status).toBe('not-computable');
+      expect(result.amount).toBeUndefined();
+    }
+  });
+
+  it('blocks unsupported inheritance calculations rather than returning a guessed amount', () => {
+    const result = evaluateTariff(findTariffVariant('61')!, {});
+    expect(result.status).toBe('not-computable');
+    expect(result.warning).toBeTruthy();
+    expect(result.amount).toBeUndefined();
+  });
+
+  it('does not calculate an unsupported composite tariff', () => {
+    const result = evaluateTariff(findTariffVariant('65')!, {});
+    expect(result.status).toBe('not-computable');
+    expect(result.amount).toBeUndefined();
+  });
+
+  it('validates all tariff entries, explicit minima, and numeric tranche rates', () => {
     expect(tariffItems).toHaveLength(79);
     expect(tariffVariants).toHaveLength(92);
     expect(new Set(tariffVariants.map((variant) => variant.id)).size).toBe(92);
+
     for (const variant of tariffVariants) {
+      expect(variant.minimum?.policy).toBeUndefined();
       if (variant.calc.kind !== 'brackets') continue;
       for (const bracket of variant.calc.brackets ?? []) {
         expect(
@@ -92,19 +185,8 @@ describe('notarial tariff engine', () => {
         ).toBe(true);
       }
     }
-  });
 
-  it('explains non-computable inheritance calculations without asking for hidden inputs', () => {
-    const result = evaluateTariff(findTariffVariant('61')!, {});
-    expect(result.status).toBe('not-computable');
-    expect(result.warning).toBeTruthy();
-    expect(result.amount).toBeUndefined();
+    expect(findTariffVariant('24')?.minimum?.amount).toBe(1000);
+    expect(findTariffVariant('75')?.minimum?.amount).toBe(3000);
   });
-
-  it('does not request an amount before blocking an unsupported composite tariff', () => {
-    const result = evaluateTariff(findTariffVariant('65')!, {});
-    expect(result.status).toBe('not-computable');
-    expect(result.amount).toBeUndefined();
-  });
-
 });
