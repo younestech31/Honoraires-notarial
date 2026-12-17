@@ -13,13 +13,15 @@ export type FiscalLineStatus = 'calculated' | 'manual' | 'needs-input' | 'needs-
 export type FiscalLine = {
   status: FiscalLineStatus;
   amount?: number;
+  base?: number;
   rateLabel?: string;
   explanation: string;
 };
 
 export type FiscalInput = {
   scenario: FiscalScenario;
-  taxableBase?: number;
+  registrationBase?: number;
+  publicityBase?: number;
   leaseDurationYears?: number;
   ijaraMuntahiaBitamlik?: boolean;
 };
@@ -32,23 +34,24 @@ export type FiscalResult = {
 };
 
 function validBase(value: number | undefined): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
 function percentage(base: number | undefined, rate: number, label: string): FiscalLine {
-  if (!validBase(base) || base <= 0) {
+  if (!validBase(base)) {
     return {
       status: 'needs-input',
-      explanation: 'أدخل الوعاء الخاضع للرسم بعد استبعاد أي جزء معفى قانوناً.',
+      explanation: 'أدخل الوعاء المعتمد لهذا الرسم بعد مراعاة القيمة التجارية والإعفاءات والتخفيضات.',
       rateLabel: label,
     };
   }
-  const amount = Number((base * rate / 100).toFixed(4));
+  const amount = Number((base * rate / 100).toFixed(2));
   return {
     status: 'calculated',
     amount,
+    base,
     rateLabel: label,
-    explanation: `احتساب ${label} على وعاء قدره ${base.toLocaleString('fr-FR')} دج.`,
+    explanation: `احتساب ${label} على وعاء مستقل قدره ${base.toLocaleString('fr-FR')} دج.`,
   };
 }
 
@@ -60,71 +63,75 @@ function fixedLine(amount: number, explanation: string): FiscalLine {
   return { status: 'calculated', amount, rateLabel: 'مبلغ ثابت', explanation };
 }
 
+/**
+ * Standard scenarios only. Special regimes, exemptions, subsidised housing,
+ * real-estate developer shares, and unusual transaction structures remain
+ * manual until their applicable tax treatment is supplied and verified.
+ */
 export function evaluateFiscalFees(input: FiscalInput): FiscalResult {
-  const noApplicableRegistration = manualLine('هذه الحالة لا يحددها هذا الحساب المختصر؛ أدخل حق التسجيل وفق تصفيته.');
-  const noApplicablePublicity = manualLine('أدخل رسم الإشهار بعد التحقق من نوع الإجراء والإعفاءات.');
-  let registration = noApplicableRegistration;
-  let publicity = noApplicablePublicity;
-  let note = 'أدخل الوعاء الخاضع للرسم بعد مراعاة أي إعفاء أو تخفيض ينطبق على المعاملة.';
+  let registration = manualLine('أدخل حق التسجيل بعد تحديد طبيعة العقد والوعاء والإعفاءات التي تنطبق عليه.');
+  let publicity = manualLine('أدخل رسم الإشهار بعد تحديد نوع الإجراء والوعاء المعتمد.');
+
+  let note = 'يُدخل وعاء التسجيل ووعاء الإشهار كلٌّ على حدة؛ لا تفترض تطابقهما ولا تعمم نسبة واحدة على جميع الوثائق.';
 
   switch (input.scenario) {
     case 'manual':
-      note = 'الإدخال اليدوي: لا تُطبّق أي نسبة تلقائياً.';
+      note = 'الإدخال اليدوي: أدخل حق التسجيل ورسم الإشهار كلّاً على حدة، أو حدّد أن أحدهما لا ينطبق.';
       break;
 
     case 'immovable_sale':
-      registration = percentage(input.taxableBase, 5, '5%');
-      publicity = percentage(input.taxableBase, 1, '1%');
-      note = 'لبيع عقار عادي خاضع للحقوق، بعد تحديد الوعاء الخاضع لأي إعفاء. لا تختَر هذا السيناريو للعقار المعفى أو المعاملة ذات النظام الخاص.';
+      registration = percentage(input.registrationBase, 5, '5%');
+      publicity = percentage(input.publicityBase, 1, '1%');
+      note = 'بيع عقار عادي خاضع للحقوق: 5% للتسجيل وفق المادة 252، و1% للإشهار وفق المادة 353-2. يجب التحقق من القيمة التجارية والإعفاءات والأنظمة الخاصة قبل اعتماد الوعاء.';
       break;
 
     case 'immovable_sale_promise':
-      registration = percentage(input.taxableBase, 2.5, '2.5%');
-      publicity = percentage(input.taxableBase, 1, '1%');
-      note = 'لوعد ببيع عقار يتضمن الثمن والأجل ويخضع لإجراء الإشهار، مع مراعاة الإعفاءات والقواعد الخاصة.';
+      registration = percentage(input.registrationBase, 2.5, '2.5%');
+      publicity = percentage(input.publicityBase, 1, '1%');
+      note = 'وعد ببيع عقار مستوفٍ لشروطه: 2.5% للتسجيل، و1% للإشهار. أدخل وعاء كل رسم مستقلاً.';
       break;
 
     case 'immovable_promise_execution':
-      registration = percentage(input.taxableBase, 2.5, '2.5%');
-      publicity = percentage(input.taxableBase, 1, '1%');
-      note = 'تحقيق وعد البيع: حق التسجيل 2.5% ورسم الإشهار 1% في الحالة العامة، مع مراعاة الإعفاءات والأحكام الخاصة وطبيعة الوثيقة المشهرة.';
+      registration = percentage(input.registrationBase, 2.5, '2.5%');
+      publicity = percentage(input.publicityBase, 1, '1%');
+      note = 'تحقيق وعد البيع: 2.5% للتسجيل، و1% للإشهار في الحالة العامة، مع مراجعة الإعفاءات وطبيعة السند المشهر.';
       break;
 
     case 'immovable_promise_resiliation':
-      registration = fixedLine(5000, 'مبلغ ثابت لفسخ وعد بيع عقار قبل تنفيذه.');
-      publicity = manualLine('يلزم فحص طبيعة إجراء الإشهار عند الفسخ؛ لم يُفعّل له مبلغ آلي هنا.');
-      note = 'الفسخ المقصود هو فسخ وعد البيع قبل تنفيذه، وليس فسخ عقد بيع منجز.';
+      registration = fixedLine(5000, 'حق تسجيل ثابت 5.000 دج لفسخ وعد بيع العقار قبل تنفيذه.');
+      publicity = manualLine('رسم الإشهار عند الفسخ لا يُستنتج تلقائياً؛ تحقق من نوع الإجراء المسجل.');
+      note = 'هذا السيناريو خاص بفسخ وعد البيع قبل التنفيذ، وليس فسخ بيع منجز.';
       break;
 
     case 'immovable_lease':
-      registration = manualLine('حق تسجيل عقد الإيجار يتطلب تصفية مستقلة وفق نوع الإيجار ومدته.');
+      registration = manualLine('حق تسجيل الإيجار يتوقف على مدة العقد وطبيعته وقواعد تصفيته؛ لا يُستنتج من رسم الإشهار.');
       if (input.ijaraMuntahiaBitamlik) {
         if (!Number.isSafeInteger(input.leaseDurationYears) || (input.leaseDurationYears ?? 0) <= 0) {
           publicity = {
             status: 'needs-input',
-            explanation: 'أدخل مدة الإيجار بالسنوات لتحديد ما إذا كانت قاعدة الإيجار المنتهي بالتمليك طويلة المدة تنطبق.',
+            explanation: 'أدخل مدة الإيجار بالسنوات لتحديد ما إذا كانت قاعدة الإجارة المنتهية بالتمليك طويلة المدة تنطبق.',
           };
         } else if (input.leaseDurationYears! >= 12) {
-          publicity = fixedLine(2000, 'مبلغ ثابت للإيجار المنتهي بالتمليك إذا بلغت مدته 12 سنة أو أكثر.');
+          publicity = fixedLine(2000, 'رسم ثابت 2.000 دج لإيجار منتهٍ بالتمليك إذا بلغت مدته 12 سنة أو أكثر.');
         } else {
-          publicity = percentage(input.taxableBase, 0.5, '0.50%');
+          publicity = percentage(input.publicityBase, 0.5, '0.50%');
         }
       } else {
-        publicity = percentage(input.taxableBase, 0.5, '0.50%');
+        publicity = percentage(input.publicityBase, 0.5, '0.50%');
       }
-      note = 'وعاء إشهار الإيجار هو قيمة العقار المصرح بها في الوثيقة، مع مراعاة ألا يقل عن الوعاء الذي اعتمدت عليه حقوق التسجيل وفق المادة 353-12. لا تفترض أن مجموع الإيجارات هو الوعاء دائماً؛ حدده بحسب نوع الإيجار وتصفية التسجيل. عند اختيار الإجارة المنتهية بالتمليك، أدخل المدة: إذا بلغت 12 سنة أو أكثر يطبق الرسم الثابت 2.000 دج، وإلا تطبق النسبة العامة على الوعاء المعتمد.';
+      note = 'الإشهار في الإيجار: 0.5% على قيمة العقار المصرح بها، مع مراعاة ألا يقل الوعاء عن أساس التسجيل وفق المادة 353-12. في الإجارة المنتهية بالتمليك لمدة 12 سنة أو أكثر يطبق رسم ثابت 2.000 دج على الإيجار؛ أما نقل ملكية العقار لاحقاً فيحتاج إلى معالجة مستقلة.';
       break;
 
     case 'immovable_partition':
-      registration = manualLine('حق تسجيل القسمة يحتاج إلى فحص طبيعة القسمة والحصص والإعفاءات.');
-      publicity = percentage(input.taxableBase, 0.5, '0.50%');
-      note = 'الإشهار في القسمة العقارية يحتسب على الوعاء الذي تقرره تصفية القسمة، بعد مراعاة الإعفاءات.';
+      registration = manualLine('حق تسجيل القسمة يتوقف على طبيعة القسمة والحصص والإعفاءات؛ يلزم إدخاله بعد التصفية.');
+      publicity = percentage(input.publicityBase, 0.5, '0.50%');
+      note = 'القسمة العقارية: رسم الإشهار 0.5% على الوعاء المصرح به وفق المادة 353-2. حق التسجيل يبقى مستقلاً ويحتاج إلى تصفية نوع القسمة.';
       break;
 
     case 'mortgage_inscription':
-      registration = manualLine('حق تسجيل الرهن لا يُستنتج من رسم الإشهار.');
-      publicity = fixedLine(6000, 'رسم ثابت لقيد الرهن الرسمي أو تجديده في الحالة العامة.');
-      note = 'لا يشمل هذا السيناريو الإعفاءات الخاصة أو التكاليف الإضافية المرتبطة بإجراء آخر.';
+      registration = manualLine('حق تسجيل الرهن يحتاج إلى تصفية مستقلة ولا يُستنتج من رسم الإشهار.');
+      publicity = fixedLine(6000, 'رسم ثابت 6.000 دج لقيد الرهن في الحالة العامة وفق المادة 353-2.');
+      note = 'هذا السيناريو لا يغطي التخفيض أو الشطب أو التجديد أو الإعفاءات الخاصة؛ اختر الإجراء الصحيح قبل الاعتماد.';
       break;
   }
 
@@ -136,5 +143,5 @@ export function evaluateFiscalFees(input: FiscalInput): FiscalResult {
 }
 
 export function formatFiscalAmount(value: number): string {
-  return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4, minimumFractionDigits: 0 }).format(value);
+  return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(value);
 }
