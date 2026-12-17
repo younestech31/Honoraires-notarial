@@ -580,71 +580,162 @@ export default function App() {
         </ScrollView>
       </NativeSheet>
 
-      <NativeSheet visible={sheet === 'treasury'} onClose={() => setSheet(null)} title="الرسوم الإضافية" subtitle="أدخل حقوق الخزينة والطابع والمصاريف">
+      <NativeSheet visible={sheet === 'treasury'} onClose={() => setSheet(null)} title="تفصيل الحقوق والرسوم" subtitle="كل مبلغ في خانته المستقلة">
         <ScrollView style={styles.treasuryScroll} contentContainerStyle={styles.treasuryEditor} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <Text style={styles.fieldLabel}>نوع المعاملة</Text>
-          <Pressable onPress={() => setSheet('fiscalPicker')} accessibilityRole="button" style={styles.scenarioSelect}>
-            <View style={styles.scenarioSelectCopy}>
-              <Text style={styles.scenarioSelectValue}>{selectedFiscalScenario?.label ?? 'إدخال يدوي'}</Text>
-              <Text style={styles.scenarioSelectHint}>اضغط لاختيار نوع آخر</Text>
-            </View>
-            <Text style={styles.scenarioSelectArrow}>تغيير  ›</Text>
-          </Pressable>
-
-          {fiscalScenario !== 'manual' && fiscalScenario !== 'immovable_promise_resiliation' && fiscalScenario !== 'mortgage_inscription' && (
-            <FieldInput
-              label={fiscalScenario === 'immovable_lease' ? 'وعاء الإشهار المعتمد (قيمة العقار مع مراعاة وعاء التسجيل)' : 'الوعاء الخاضع للرسوم بعد استبعاد أي حصة معفاة'}
-              value={fiscalBaseOverride}
-              onChange={setFiscalBaseOverride}
-              placeholder={fiscalScenario === 'immovable_lease' ? 'أدخل الوعاء النهائي المعتمد للإشهار' : `تلقائياً: ${formatFiscalAmount(defaultFiscalBase)} دج`}
-            />
-          )}
-
-          {fiscalScenario === 'immovable_lease' && (
-            <>
-              <FieldInput label="مدة الإيجار بالسنوات" value={leaseDuration} onChange={setLeaseDuration} placeholder="عدد السنوات" />
-              <Pressable onPress={() => setIjaraMuntahia((value) => !value)} style={styles.booleanOption}>
-                <View style={[styles.booleanBox, ijaraMuntahia && styles.booleanBoxSelected]}>{ijaraMuntahia ? <Text style={styles.booleanTick}>✓</Text> : null}</View>
-                <Text style={styles.booleanLabel}>إيجار منتهٍ بالتمليك (Ijara Mountahia Bitamlik)</Text>
-              </Pressable>
-            </>
-          )}
-
-          {fiscalScenario !== 'manual' && (
-            <View style={styles.fiscalPreview}>
-              <Text style={styles.fiscalPreviewTitle}>الرسوم الناتجة عن السيناريو</Text>
-              <View style={styles.fiscalPreviewRow}>
-                <Text style={styles.fiscalPreviewLabel}>حقوق التسجيل</Text>
-                <Text style={styles.fiscalPreviewValue}>{fiscalLineText(fiscalResult.registration.status, registrationValue, 'إدخال يدوي مطلوب')}</Text>
+          <View style={styles.editorSection}>
+            <Text style={styles.editorSectionTitle}>1. حقوق التسجيل</Text>
+            <Pressable onPress={() => setSheet('fiscalPicker')} accessibilityRole="button" style={styles.scenarioSelect}>
+              <View style={styles.scenarioSelectCopy}>
+                <Text style={styles.scenarioSelectValue}>{selectedFiscalScenario?.label ?? 'إدخال يدوي'}</Text>
+                <Text style={styles.scenarioSelectHint}>اختر نوع المعاملة لتحديد طريقة الحساب</Text>
               </View>
-              <View style={styles.fiscalPreviewRow}>
-                <Text style={styles.fiscalPreviewLabel}>الإشهار العقاري</Text>
-                <Text style={styles.fiscalPreviewValue}>{fiscalLineText(fiscalResult.publicity.status, publicityValue, 'إدخال يدوي مطلوب')}</Text>
-              </View>
-              <Text style={styles.fiscalExplanation}>{fiscalResult.note}</Text>
-              {fiscalResult.registration.status === 'manual' && (
-                <FieldInput label="حق التسجيل (إدخال يدوي)" value={registrationFee} onChange={setRegistrationFee} placeholder="المبلغ بالدينار" />
-              )}
-              {fiscalResult.publicity.status === 'manual' && (
-                <FieldInput label="الإشهار العقاري (إدخال يدوي)" value={publicityFee} onChange={setPublicityFee} placeholder="المبلغ بالدينار" />
-              )}
-              {(fiscalResult.registration.status === 'needs-input' || fiscalResult.publicity.status === 'needs-input' || fiscalResult.registration.status === 'needs-choice' || fiscalResult.publicity.status === 'needs-choice') && (
-                <View style={styles.warningBox}><Text style={styles.warningText}>لم يكتمل الحساب بعد. أدخل الوعاء أو أجب عن الاختيار المطلوب قبل اعتماد المجموع.</Text></View>
-              )}
+              <Text style={styles.scenarioSelectArrow}>تغيير ›</Text>
+            </Pressable>
+            {fiscalScenario !== 'manual' && fiscalResult.registration.status !== 'manual' && (
+              <FieldInput
+                label="الوعاء المعتمد لحقوق التسجيل"
+                value={registrationBaseOverride}
+                onChange={setRegistrationBaseOverride}
+                placeholder={'افتراضياً: ' + String(formatFiscalAmount(defaultFiscalBase ?? 0)) + ' دج'}
+              />
+            )}
+            {(fiscalScenario === 'manual' || fiscalResult.registration.status === 'manual') && (
+              <>
+                {!registrationNotApplicable && (
+                  <FieldInput label="مبلغ حق التسجيل بعد التصفية" value={registrationFee} onChange={setRegistrationFee} placeholder="أدخل المبلغ بالدينار" />
+                )}
+                <Pressable onPress={toggleRegistrationNotApplicable} style={styles.notApplicableToggle}>
+                  <Text style={styles.notApplicableText}>{registrationNotApplicable ? '✓ حق التسجيل لا ينطبق' : 'تحديد أن حق التسجيل لا ينطبق'}</Text>
+                </Pressable>
+              </>
+            )}
+            <View style={styles.fiscalPreviewRow}>
+              <Text style={styles.fiscalPreviewLabel}>حق التسجيل</Text>
+              <Text style={styles.fiscalPreviewValue}>{registrationLabel}</Text>
             </View>
-          )}
+          </View>
 
-          {fiscalScenario === 'manual' && (
-            <>
-              <FieldInput label="حقوق التسجيل" value={registrationFee} onChange={setRegistrationFee} placeholder="المبلغ بالدينار" />
-              <FieldInput label="الإشهار العقاري" value={publicityFee} onChange={setPublicityFee} placeholder="المبلغ بالدينار" />
-            </>
-          )}
-          <FieldInput label="رسوم الطابع" value={stampFee} onChange={setStampFee} placeholder="المبلغ بالدينار" />
-          <FieldInput label="مصاريف أخرى" value={otherFee} onChange={setOtherFee} placeholder="المبلغ بالدينار" />
-          <View style={styles.warningBox}><Text style={styles.warningText}>رسوم الطابع والمصاريف الإضافية تبقى يدوية إلى حين تدقيق تعريفتها حسب نوع الوثيقة. تأكد من اختيار السيناريو والوعاء الصحيحين، واحتسب الإعفاءات قبل إدخال الوعاء الخاضع.</Text></View>
+          <View style={styles.editorSection}>
+            <Text style={styles.editorSectionTitle}>2. الإشهار العقاري</Text>
+            {fiscalScenario !== 'manual' && fiscalResult.publicity.status !== 'manual' && (
+              <FieldInput
+                label="الوعاء المعتمد للإشهار العقاري"
+                value={publicityBaseOverride}
+                onChange={setPublicityBaseOverride}
+                placeholder={'افتراضياً: ' + String(formatFiscalAmount(defaultFiscalBase ?? 0)) + ' دج'}
+              />
+            )}
+            {publicityBaseAdjusted && (
+              <View style={styles.warningBox}>
+                <Text style={styles.warningText}>تم اعتماد وعاء الإشهار بما لا يقل عن وعاء حقوق التسجيل، وفق القاعدة القانونية لحد الوعاء الأدنى.</Text>
+              </View>
+            )}
+            {(fiscalScenario === 'manual' || fiscalResult.publicity.status === 'manual') && (
+              <>
+                {!publicityNotApplicable && (
+                  <FieldInput label="مبلغ الإشهار بعد التصفية" value={publicityFee} onChange={setPublicityFee} placeholder="أدخل المبلغ بالدينار" />
+                )}
+                <Pressable onPress={togglePublicityNotApplicable} style={styles.notApplicableToggle}>
+                  <Text style={styles.notApplicableText}>{publicityNotApplicable ? '✓ الإشهار العقاري لا ينطبق' : 'تحديد أن الإشهار العقاري لا ينطبق'}</Text>
+                </Pressable>
+              </>
+            )}
+            {fiscalScenario === 'immovable_lease' && (
+              <>
+                <FieldInput label="مدة الإيجار بالسنوات" value={leaseDuration} onChange={setLeaseDuration} placeholder="عدد السنوات" />
+                <Pressable onPress={() => setIjaraMuntahia((value) => !value)} style={styles.booleanOption}>
+                  <View style={[styles.booleanBox, ijaraMuntahia && styles.booleanBoxSelected]}>{ijaraMuntahia ? <Text style={styles.booleanTick}>✓</Text> : null}</View>
+                  <Text style={styles.booleanLabel}>إجارة منتهية بالتمليك</Text>
+                </Pressable>
+              </>
+            )}
+            <View style={styles.fiscalPreviewRow}>
+              <Text style={styles.fiscalPreviewLabel}>الإشهار العقاري</Text>
+              <Text style={styles.fiscalPreviewValue}>{publicityLabel}</Text>
+            </View>
+            <Text style={styles.fiscalExplanation}>{fiscalResult.note}</Text>
+          </View>
+
+          <View style={styles.editorSection}>
+            <Text style={styles.editorSectionTitle}>3. رسوم الطابع</Text>
+            <Pressable onPress={() => setSheet('stampPicker')} accessibilityRole="button" style={styles.scenarioSelect}>
+              <View style={styles.scenarioSelectCopy}>
+                <Text style={styles.scenarioSelectValue}>{selectedStampScenario?.label ?? 'إدخال يدوي'}</Text>
+                <Text style={styles.scenarioSelectHint}>{selectedStampScenario?.hint ?? 'اختر نوع رسم الطابع'}</Text>
+              </View>
+              <Text style={styles.scenarioSelectArrow}>تغيير ›</Text>
+            </Pressable>
+
+            {stampScenario === 'official_document' && (
+              <>
+                <FieldInput label="عدد الأوراق الخاضعة للطابع" value={stampSheets} onChange={setStampSheets} placeholder="عدد الأوراق الفعلية" />
+                <Text style={styles.fieldLabel}>نوع الورق</Text>
+                <View style={styles.paperOptions}>
+                  {PAPER_OPTIONS.map((option) => (
+                    <Pressable key={option.id} onPress={() => setStampPaper(option.id)} style={[styles.paperOption, stampPaper === option.id && styles.paperOptionSelected]}>
+                      <Text style={[styles.paperOptionText, stampPaper === option.id && styles.paperOptionTextSelected]}>{option.label}</Text>
+                      <Text style={[styles.paperOptionRate, stampPaper === option.id && styles.paperOptionTextSelected]}>{option.rate}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Pressable onPress={() => setStampReduction((value) => !value)} style={styles.booleanOption}>
+                  <View style={[styles.booleanBox, stampReduction && styles.booleanBoxSelected]}>{stampReduction ? <Text style={styles.booleanTick}>✓</Text> : null}</View>
+                  <Text style={styles.booleanLabel}>تتوفر شروط التخفيض للنصف وإلغاء الوجه غير المستعمل بإجراء مرخص</Text>
+                </Pressable>
+              </>
+            )}
+
+            {stampScenario === 'receipt_proportional' && (
+              <FieldInput label="مبلغ السند أو المخالصة الخاضع للطابع" value={receiptAmount} onChange={setReceiptAmount} placeholder="أدخل المبلغ بالدينار" />
+            )}
+            {stampScenario === 'manual' && (
+              <FieldInput label="مبلغ الطابع بعد التصفية" value={stampFee} onChange={setStampFee} placeholder="أدخل المبلغ بالدينار" />
+            )}
+            <View style={styles.fiscalPreviewRow}>
+              <Text style={styles.fiscalPreviewLabel}>رسم الطابع</Text>
+              <Text style={styles.fiscalPreviewValue}>{stampLabel}</Text>
+            </View>
+            <Text style={styles.fiscalExplanation}>{stampResult.explanation}</Text>
+            <Text style={styles.sectionFootnote}>الطابع الحجمي للعقد والنسخ يختلف عن طابع المخالصات والإيصالات؛ لا يُطبق طابع الإيصال على كل عقد تلقائياً.</Text>
+          </View>
+
+          <View style={styles.editorSection}>
+            <Text style={styles.editorSectionTitle}>4. مصاريف إضافية</Text>
+            <FieldInput label="مصاريف غير جبائية وغير داخلة في الطابع" value={otherFee} onChange={setOtherFee} placeholder="نسخ، تنقل، استخراج وثائق، مصاريف أخرى…" />
+            <Text style={styles.fiscalExplanation}>تُضاف هذه المصاريف كسطر مستقل في الإجمالي، ولا تُدمج مع رسوم الطابع أو حقوق التسجيل والإشهار.</Text>
+          </View>
+
+          <View style={styles.feeSummaryCompact}>
+            <Text style={styles.feeSummaryTitle}>ملخص المبالغ</Text>
+            <Text style={styles.feeSummaryLine}>حقوق التسجيل: {registrationLabel}</Text>
+            <Text style={styles.feeSummaryLine}>الإشهار العقاري: {publicityLabel}</Text>
+            <Text style={styles.feeSummaryLine}>رسوم الطابع: {stampLabel}</Text>
+            <Text style={styles.feeSummaryLine}>مصاريف إضافية: {otherExpensesLabel}</Text>
+            <Text style={styles.feeSummaryTotal}>{calculatedSubtotal === undefined ? ('المجموع الجزئي: ' + (partialSubtotal === undefined ? '—' : formatDzd(partialSubtotal)) + ' دج') : ('الإجمالي: ' + formatDzd(calculatedSubtotal) + ' دج')}</Text>
+          </View>
           <Pressable onPress={() => setSheet(null)} style={styles.doneButton}><Text style={styles.doneButtonText}>حفظ والعودة إلى الحاسبة</Text></Pressable>
         </ScrollView>
+      </NativeSheet>
+
+      <NativeSheet visible={sheet === 'stampPicker'} onClose={() => setSheet('treasury')} title="نوع رسم الطابع" subtitle="اختر النوع المطابق للوثيقة أو السند">
+        <FlatList
+          data={STAMP_SCENARIOS}
+          keyExtractor={(item) => item.id}
+          style={styles.fiscalScenarioList}
+          renderItem={({ item }) => (
+            <Pressable
+              onPress={() => { changeStampScenario(item.id); setSheet('treasury'); }}
+              accessibilityRole="button"
+              style={[styles.fiscalScenarioOption, stampScenario === item.id && styles.fiscalScenarioOptionSelected]}
+            >
+              <View style={styles.scenarioRadio}>{stampScenario === item.id ? <View style={styles.scenarioRadioDot} /> : null}</View>
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={styles.fiscalScenarioOptionText}>{item.label}</Text>
+                <Text style={styles.scenarioSelectHint}>{item.hint}</Text>
+              </View>
+            </Pressable>
+          )}
+        />
       </NativeSheet>
 
       <NativeSheet visible={sheet === 'fiscalPicker'} onClose={() => setSheet('treasury')} title="نوع المعاملة" subtitle="اختر المعاملة المطابقة للوثيقة">
