@@ -586,6 +586,7 @@ export default function App() {
             <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>الإشهار العقاري</Text><Text style={styles.detailFinancialValue}>{fiscalLineText(fiscalResult.publicity.status, publicityValue, 'غير مدخل')}</Text></View>
             <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>رسوم الطابع</Text><Text style={styles.detailFinancialValue}>{stampValue === undefined ? 'غير مكتمل' : `${formatStampAmount(stampValue)} دج`}</Text></View>
             <Text style={styles.fiscalExplanation}>{stampResult.explanation}</Text>
+            {notarialRegisterStamp && <Text style={styles.fiscalExplanation}>{registerStampResult.explanation}</Text>}
             <View style={styles.detailFinancialRow}><Text style={styles.detailFinancialLabel}>مصاريف إضافية (غير الطابع)</Text><Text style={styles.detailFinancialValue}>{asNumber(otherFee) === undefined ? 'غير مضافة' : `${formatDzd(asNumber(otherFee)!)} دج`}</Text></View>
             <View style={[styles.detailFinancialRow, styles.detailFinancialTotal]}><Text style={styles.detailFinancialTotalLabel}>الإجمالي</Text><Text style={styles.detailFinancialTotalValue}>{calculatedSubtotal === undefined ? ('جزئي: ' + (partialSubtotal === undefined ? '—' : formatDzd(partialSubtotal)) + ' دج') : `${formatDzd(calculatedSubtotal)} دج`}</Text></View>
           </View>
@@ -846,10 +847,10 @@ const styles = StyleSheet.create({
   pendingBadge: { backgroundColor: '#F6F0E6', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 12 },
   pendingBadgeText: { color: C.amber, fontSize: 10, fontWeight: '700' },
   feeRows: { flexGrow: 0 },
-  feeGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 7 },
-  feeTile: { width: '48.5%', minHeight: 53, borderWidth: 1, borderColor: '#E8EDF1', borderRadius: 11, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: '#FAFBFC', justifyContent: 'center', gap: 4 },
-  feeTileLabel: { color: '#72808D', textAlign: 'right', fontSize: 10, fontWeight: '700' },
-  feeTileValue: { color: C.navy, textAlign: 'right', fontSize: 12, fontWeight: '900' },
+  feeGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 6 },
+  feeTile: { width: '31.8%', minHeight: 49, borderWidth: 1, borderColor: '#E8EDF1', borderRadius: 10, paddingHorizontal: 7, paddingVertical: 6, backgroundColor: '#FAFBFC', justifyContent: 'center', gap: 3 },
+  feeTileLabel: { color: '#72808D', textAlign: 'right', fontSize: 9, fontWeight: '700' },
+  feeTileValue: { color: C.navy, textAlign: 'right', fontSize: 10, fontWeight: '900' },
   feeNameBlock: { flex: 1, gap: 2 },
   feeSubName: { color: '#929DA8', fontSize: 10, textAlign: 'right' },
   searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 9 },
