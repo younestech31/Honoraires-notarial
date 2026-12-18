@@ -66,3 +66,7 @@ VAT is currently calculated at 19% on notary fees only. The DGI's general VAT gu
 Article 353-12 of the Algerian Registration Code provides that the value used as the base for the land publicity tax may not, where applicable, be lower than the value used to liquidate registration duties. The current UI enforces this floor when a registration base exists; special cases and exemptions still require professional review.
 
 A successful automated build is not a substitute for a manual installation and calculation test on supported devices.
+
+## EAS build commands
+
+The legacy `build:android:apk` and `build:android:aab` npm scripts remain in `package.json` for development convenience. They are not the canonical distribution path in this repository. Do not distribute an EAS-built binary as an update to the GitHub-signed APK until the EAS credentials use the exact same keystore and the versionCode sequence has been explicitly synchronized. The documented `Signed Android APK` workflow is the only release path configured and certificate-verified here.
