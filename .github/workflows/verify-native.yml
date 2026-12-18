@@ -1,18 +1,32 @@
 name: Native app verification
+
 on:
   push:
-    branches: [work/mobile-calculator-v1]
+    branches: [main]
   pull_request:
     branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-verification-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22.13'
-      - run: npm install --no-audit --no-fund --legacy-peer-deps
-      - run: npm run verify
+      - name: Install JavaScript dependencies
+        run: npm install --no-audit --no-fund --legacy-peer-deps
+      - name: Verify TypeScript, domain tests, Expo configuration, and Android export
+        run: npm run verify
         env:
           EXPO_NO_TELEMETRY: '1'
+      - name: Test Android release signing configuration
+        run: python3 .github/scripts/test_configure_android_signing.py

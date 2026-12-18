@@ -318,12 +318,20 @@ export default function App() {
 
   const selectedFiscalScenario = FISCAL_SCENARIOS.find((option) => option.id === fiscalScenario);
   const selectedStampScenario = STAMP_SCENARIOS.find((option) => option.id === stampScenario);
+  const totalIsPartial = missingFiscalInput || missingStampInput;
+  const totalStatusLabel = !ready
+    ? 'الإجمالي'
+    : result?.warning
+      ? (totalIsPartial ? 'مجموع جزئي مشروط' : 'مجموع مشروط')
+      : (totalIsPartial ? 'المجموع الجزئي' : 'المجموع الحالي');
   const totalDescription = !ready
     ? 'أكمل بيانات الأتعاب أولاً'
-    : missingFiscalInput || missingStampInput
-      ? 'مجموع جزئي — استكمل الرسوم غير المحددة'
-      : result?.warning
-        ? 'راجع طريقة الأتعاب قبل الاعتماد'
+    : result?.warning
+      ? (totalIsPartial
+        ? 'مجموع جزئي ومشروط — راجع تفسير الشرائح واستكمل الرسوم'
+        : 'مجموع مشروط — راجع تفسير الشرائح قبل الاعتماد')
+      : totalIsPartial
+        ? 'مجموع جزئي — استكمل الرسوم غير المحددة'
         : 'يشمل الأتعاب والحقوق والرسوم والمصاريف المدخلة';
 
   const registrationLabel = registrationNotApplicable
@@ -523,7 +531,7 @@ export default function App() {
             <View style={styles.bottomArea}>
               <View style={styles.totalPanel}>
                 <View style={styles.totalCopy}>
-                  <Text style={styles.totalLabel}>{missingFiscalInput || missingStampInput ? 'المجموع الجزئي' : ready ? 'المجموع الحالي' : 'الإجمالي'}</Text>
+                  <Text style={styles.totalLabel}>{totalStatusLabel}</Text>
                   <Text style={styles.totalHint}>{totalDescription}</Text>
                 </View>
                 <Text style={styles.totalValue}>{(calculatedSubtotal ?? partialSubtotal) === undefined ? '—' : formatDzd(calculatedSubtotal ?? partialSubtotal!)} <Text style={styles.totalCurrency}>دج</Text></Text>

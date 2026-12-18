@@ -12,7 +12,8 @@
     },
     "android": {
       "package": "dz.younestech.honorairesnotarial",
-      "softwareKeyboardLayoutMode": "pan"
+      "softwareKeyboardLayoutMode": "pan",
+      "versionCode": 1
     },
     "extra": {},
     "plugins": [
