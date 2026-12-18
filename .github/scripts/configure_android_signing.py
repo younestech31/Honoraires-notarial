@@ -10,7 +10,8 @@ from pathlib import Path
 
 def find_block(source: str, name: str, start_at: int = 0) -> tuple[int, int, int]:
     """Return (opening-brace index, closing-brace index, line-start index)."""
-    match = re.search(rf"\b{re.escape(name)}\s*\{", source[start_at:])
+    pattern = r"\b" + re.escape(name) + r"\s*\{"
+    match = re.search(pattern, source[start_at:])
     if not match:
         raise ValueError(f"Could not find Gradle block: {name}")
     block_start = start_at + match.start()
