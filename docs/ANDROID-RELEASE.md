@@ -32,7 +32,7 @@ Open the repository's **Settings → Secrets and variables → Actions → New r
 Generate the Base64 value without adding line breaks:
 
 - Linux / Termux: `base64 -w 0 honoraires-upload-key.jks`
-- macOS: `base64 < honoraires-upload-key.jks | tr -d '\\n'`
+- macOS: `base64 < honoraires-upload-key.jks | tr -d '\n'`
 - PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("honoraires-upload-key.jks"))`
 
 Paste the output directly into the `ANDROID_KEYSTORE_BASE64` secret. Never commit the JKS file or passwords to Git.
