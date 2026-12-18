@@ -1,0 +1,29 @@
+{
+  "name": "honoraires-notarial",
+  "version": "1.0.0",
+  "private": true,
+  "main": "node_modules/expo/AppEntry.js",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "prebuild": "expo prebuild",
+    "build:android:apk": "npx eas-cli build --platform android --profile preview",
+    "build:android:aab": "npx eas-cli build --platform android --profile production",
+    "doctor": "npx expo-doctor@latest",
+    "typecheck": "tsc --noEmit",
+    "verify": "npm run typecheck && npm run test && npx expo-doctor@latest && npx expo export --platform android --output-dir dist",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "expo": "~58.1.4",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "expo-localization": "~58.0.5"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3",
+    "vitest": "2.1.9"
+  }
+}

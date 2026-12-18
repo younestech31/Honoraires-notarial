@@ -1,0 +1,48 @@
+name: Android APK build
+on:
+  push:
+    branches: [work/mobile-calculator-v1]
+  workflow_dispatch:
+jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+      - name: Install JavaScript dependencies
+        run: npm install --no-audit --no-fund --legacy-peer-deps
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --non-interactive
+      - name: Build installable release APK with embedded JavaScript
+        run: |
+          cd android
+          ./gradlew :app:assembleRelease --no-daemon
+      - name: Verify embedded JavaScript bundle and APK signature
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          unzip -l "$APK" | grep -Eq 'assets/index.android.bundle$'
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$APK"
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: honoraires-notarial-android-release
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
