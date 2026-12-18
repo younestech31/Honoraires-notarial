@@ -1,21 +1,30 @@
-name: Android APK build
+name: Android Preview APK
+
 on:
   push:
-    branches: [work/mobile-calculator-v1]
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-preview-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  android-apk:
+  android-preview:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22.13'
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -29,20 +38,20 @@ jobs:
         run: npm install --no-audit --no-fund --legacy-peer-deps
       - name: Generate native Android project
         run: npx expo prebuild --platform android --non-interactive
-      - name: Build installable release APK with embedded JavaScript
+      - name: Build preview APK
         run: |
           cd android
           ./gradlew :app:assembleRelease --no-daemon
-      - name: Verify embedded JavaScript bundle and APK signature
+      - name: Verify preview APK
         run: |
           APK=android/app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
           unzip -l "$APK" | grep -Eq 'assets/index.android.bundle$'
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$APK"
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Upload preview APK
+        uses: actions/upload-artifact@v6
         with:
-          name: honoraires-notarial-android-release
+          name: honoraires-notarial-preview-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
