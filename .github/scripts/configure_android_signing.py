@@ -10,7 +10,7 @@ from pathlib import Path
 
 def find_block(source: str, name: str, start_at: int = 0) -> tuple[int, int, int]:
     """Return (opening-brace index, closing-brace index, line-start index)."""
-    match = re.search(rf"\\b{re.escape(name)}\\s*\\{{", source[start_at:])
+    match = re.search(rf"\b{re.escape(name)}\s*\{", source[start_at:])
     if not match:
         raise ValueError(f"Could not find Gradle block: {name}")
     block_start = start_at + match.start()
@@ -27,7 +27,7 @@ def find_block(source: str, name: str, start_at: int = 0) -> tuple[int, int, int
         nxt = source[i + 1] if i + 1 < len(source) else ""
 
         if line_comment:
-            if char == "\\n":
+            if char == "\n":
                 line_comment = False
         elif block_comment:
             if char == "*" and nxt == "/":
@@ -36,7 +36,7 @@ def find_block(source: str, name: str, start_at: int = 0) -> tuple[int, int, int
         elif quote:
             if escaped:
                 escaped = False
-            elif char == "\\\\":
+            elif char == "\\":
                 escaped = True
             elif char == quote:
                 quote = None
@@ -53,7 +53,7 @@ def find_block(source: str, name: str, start_at: int = 0) -> tuple[int, int, int
         elif char == "}":
             depth -= 1
             if depth == 0:
-                line_start = source.rfind("\\n", 0, block_start) + 1
+                line_start = source.rfind("\n", 0, block_start) + 1
                 return open_brace, i, line_start
         i += 1
 
@@ -67,8 +67,8 @@ def configure_gradle(source: str, version_code: int) -> str:
     default_open, default_close, _ = find_block(source, "defaultConfig")
     default_block = source[default_open + 1 : default_close]
     updated_default, count = re.subn(
-        r"(\\bversionCode\\s+)\\d+\\b",
-        rf"\\g<1>{version_code}",
+        r"(\bversionCode\s+)\d+\b",
+        rf"\g<1>{version_code}",
         default_block,
         count=1,
     )
@@ -78,18 +78,18 @@ def configure_gradle(source: str, version_code: int) -> str:
 
     signing_open, signing_close, signing_line = find_block(source, "signingConfigs")
     signing_block = source[signing_open + 1 : signing_close]
-    if not re.search(r"\\brelease\\s*\\{", signing_block):
-        indent_match = re.match(r"[ \\t]*", source[signing_line:])
+    if not re.search(r"\brelease\s*\{", signing_block):
+        indent_match = re.match(r"[ \t]*", source[signing_line:])
         base_indent = indent_match.group(0) if indent_match else ""
         inner = base_indent + "    "
         release_config = (
-            "\\n"
-            f"{inner}release {{\\n"
-            f'{inner}    storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))\\n'
-            f'{inner}    storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")\\n'
-            f'{inner}    keyAlias System.getenv("ANDROID_KEY_ALIAS")\\n'
-            f'{inner}    keyPassword System.getenv("ANDROID_KEY_PASSWORD")\\n'
-            f"{inner}}}\\n"
+            "\n"
+            f"{inner}release {{\n"
+            f'{inner}    storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))\n'
+            f'{inner}    storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")\n'
+            f'{inner}    keyAlias System.getenv("ANDROID_KEY_ALIAS")\n'
+            f'{inner}    keyPassword System.getenv("ANDROID_KEY_PASSWORD")\n'
+            f"{inner}}}\n"
         )
         source = source[: signing_open + 1] + release_config + source[signing_open + 1 :]
 
@@ -98,13 +98,13 @@ def configure_gradle(source: str, version_code: int) -> str:
     release_open, release_close, _ = find_block(build_block, "release")
     release_block = build_block[release_open:release_close + 1]
     release_block_new, replacements = re.subn(
-        r"signingConfig\\s+signingConfigs\\.[A-Za-z_][A-Za-z0-9_]*",
+        r"signingConfig\s+signingConfigs\.[A-Za-z_][A-Za-z0-9_]*",
         "signingConfig signingConfigs.release",
         release_block,
         count=1,
     )
     if replacements == 0:
-        release_block_new = release_block[:-1] + "\\n            signingConfig signingConfigs.release\\n        }"
+        release_block_new = release_block[:-1] + "\n            signingConfig signingConfigs.release\n        }"
     build_block_new = build_block[:release_open] + release_block_new + build_block[release_close + 1 :]
     source = source[: build_open + 1] + build_block_new + source[build_close:]
 
